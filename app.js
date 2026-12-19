@@ -479,14 +479,21 @@
   }
 
   // --- الإحصائيات ---
+  const EXCLUDED_FROM_CLUBS_COUNT = new Set(['لاعب حر']);
+
   async function loadStats() {
     const [playersRes, clubsRes, pendingRes] = await Promise.all([
       db.from('players').select('id', { count: 'exact', head: true }),
-      db.from('clubs').select('id', { count: 'exact', head: true }).eq('is_active', true),
+      db.from('clubs').select('id, name').eq('is_active', true),
       db.from('movements').select('id', { count: 'exact', head: true }).eq('status', 'قيد المراجعة')
     ]);
+
+    const activeClubsCount = (clubsRes.data || []).filter(
+      (c) => !EXCLUDED_FROM_CLUBS_COUNT.has(normalizeArabic(c.name))
+    ).length;
+
     el('stat-players').textContent = playersRes.count ?? 0;
-    el('stat-clubs').textContent = clubsRes.count ?? 0;
+    el('stat-clubs').textContent = activeClubsCount;
     el('stat-pending-movements').textContent = pendingRes.count ?? 0;
   }
 
