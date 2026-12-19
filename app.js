@@ -50,6 +50,7 @@
     auditRows: new Map(),
     rosterRows: [],
     rosterClubName: '',
+    rosterIncludeClub: false,
     selectedMovementPlayer: null,
     realtimeChannel: null,
     refreshTimer: null
@@ -171,8 +172,6 @@
   }
 
   function refreshCategoriesDatalist() {
-    const catList = el('categories-datalist');
-    if (!catList) return;
     const names = new Set();
     getActiveAgeCategories().forEach((c) => {
       if (c.name) names.add(c.name);
@@ -183,9 +182,28 @@
         if (trimmed) names.add(trimmed);
       });
     }
-    catList.innerHTML = Array.from(names)
-      .map((c) => `<option value="${escapeHtml(c)}"></option>`)
-      .join('');
+    const list = Array.from(names);
+
+    const catList = el('categories-datalist');
+    if (catList) {
+      catList.innerHTML = list
+        .map((c) => `<option value="${escapeHtml(c)}"></option>`)
+        .join('');
+    }
+
+    const optionsHtml =
+      '<option value="">كل الفئات</option>' +
+      list.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+
+    ['player-category-filter', 'roster-category-filter'].forEach((id) => {
+      const select = el(id);
+      if (!select) return;
+      const prev = select.value;
+      select.innerHTML = optionsHtml;
+      if ([...select.options].some((o) => o.value === prev)) {
+        select.value = prev;
+      }
+    });
   }
 
   function applyBirthDateCategoryAutoFill() {
@@ -500,6 +518,7 @@
       .map((d) => `<option value="${escapeHtml(d)}"></option>`)
       .join('');
 
+    refreshCategoriesDatalist();
     populateClubSelects();
     renderClubs();
   }
@@ -522,11 +541,13 @@
     };
 
     keepVal('player-club-filter', `<option value="">كل الأندية</option><option value="__none__">بدون نادٍ (حر)</option>${allOptions}`);
-    keepVal('roster-club-select', `<option value="">— اختر النادي —</option>${allOptions}`);
+    keepVal('roster-club-select', `<option value="">— اختر النادي —</option><option value="__all__">كل الأندية</option><option value="__none__">بدون نادٍ (حر)</option>${allOptions}`);
     keepVal('p-current-club', `<option value="">بدون نادٍ (حر)</option>${activeOptions}`);
     keepVal('p-previous-club', `<option value="">لا يوجد</option>${allOptions}`);
     keepVal('m-from-club', `<option value="">لا يوجد</option>${allOptions}`);
     keepVal('m-to-club', `<option value="">لا يوجد</option>${activeOptions}`);
+
+    syncRosterDivisionFromClub();
   }
 
   function renderClubs() {
@@ -638,6 +659,9 @@
 
     const divFilter = sanitizeFilter(el('player-division-filter').value);
     if (divFilter) query = query.ilike('division', `%${divFilter}%`);
+
+    const catFilter = el('player-category-filter') ? el('player-category-filter').value : '';
+    if (catFilter) query = query.eq('registered_category', catFilter);
 
     return query;
   }
@@ -1197,25 +1221,96 @@
   }
 
   // --- كشف نادي للطباعة ---
+  function syncRosterDivisionFromClub() {
+    const clubSelect = el('roster-club-select');
+    const divInput = el('roster-division-filter');
+    if (!clubSelect || !divInput) return;
+
+    const clubVal = clubSelect.value;
+    if (clubVal && clubVal !== '__all__' && clubVal !== '__none__') {
+      const club = state.clubsById.get(Number(clubVal));
+      divInput.value = club && club.division ? club.division : '';
+      divInput.readOnly = true;
+      divInput.placeholder = 'غير محددة في النادي';
+      divInput.style.backgroundColor = '#f1f5f9';
+      divInput.style.cursor = 'not-allowed';
+    } else {
+      if (divInput.readOnly) divInput.value = '';
+      divInput.readOnly = false;
+      divInput.placeholder = 'تصفية بالدرجة (اختياري)...';
+      divInput.style.backgroundColor = '';
+      divInput.style.cursor = '';
+    }
+  }
+
+  function clearRosterTable() {
+    state.rosterRows = [];
+    state.rosterClubName = '';
+    state.rosterIncludeClub = false;
+    if (el('roster-club-col-header')) el('roster-club-col-header').classList.add('hidden');
+    el('roster-title').textContent = 'اختر نادياً أو «كل الأندية» لعرض الكشف';
+    el('roster-meta').textContent = '';
+    el('roster-tbody').innerHTML = '<tr><td colspan="8" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>';
+    el('btn-print-roster').disabled = true;
+    el('btn-export-roster').disabled = true;
+  }
+
+  function resetRosterView() {
+    el('roster-club-select').value = '';
+    if (el('roster-category-filter')) el('roster-category-filter').value = '';
+    if (el('roster-search')) el('roster-search').value = '';
+    syncRosterDivisionFromClub();
+    el('roster-division-filter').value = '';
+    clearRosterTable();
+  }
+
   async function loadRoster() {
-    const clubId = el('roster-club-select').value;
-    if (!clubId) {
-      showToast('اختر نادياً أولاً', 'warning');
+    const clubVal = el('roster-club-select').value;
+    if (!clubVal) {
+      showToast('اختر نادياً أو «كل الأندية» أولاً', 'warning');
       return;
     }
 
-    const divFilter = sanitizeFilter(el('roster-division-filter').value);
+    const isAllClubs = clubVal === '__all__';
+    const isFreeAgents = clubVal === '__none__';
+    const selectedClub = !isAllClubs && !isFreeAgents ? state.clubsById.get(Number(clubVal)) : null;
+
+    const divFilter = isAllClubs || isFreeAgents ? sanitizeFilter(el('roster-division-filter').value) : '';
+    const catFilter = el('roster-category-filter') ? el('roster-category-filter').value : '';
+    const rawSearch = el('roster-search') ? sanitizeFilter(el('roster-search').value) : '';
+
     const all = [];
     let offset = 0;
     try {
       while (true) {
         let q = db
           .from('players')
-          .select('player_code, full_name, national_id, birth_date, registered_category, division, notes')
-          .eq('current_club_id', Number(clubId))
+          .select('id, player_code, full_name, national_id, birth_date, registered_category, division, current_club_id, notes')
           .order('full_name', { ascending: true })
+          .order('id', { ascending: true })
           .range(offset, offset + EXPORT_BATCH_SIZE - 1);
-        if (divFilter) q = q.ilike('division', `%${divFilter}%`);
+
+        if (isFreeAgents) {
+          q = q.is('current_club_id', null);
+        } else if (!isAllClubs) {
+          q = q.eq('current_club_id', Number(clubVal));
+        }
+
+        if ((isAllClubs || isFreeAgents) && divFilter) {
+          q = q.ilike('division', `%${divFilter}%`);
+        }
+
+        if (catFilter) {
+          q = q.eq('registered_category', catFilter);
+        }
+
+        if (rawSearch) {
+          const norm = normalizeArabic(rawSearch);
+          const orParts = [`national_id.ilike.%${rawSearch}%`, `player_code.ilike.%${rawSearch}%`];
+          if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
+          q = q.or(orParts.join(','));
+        }
+
         const { data, error } = await q;
         if (error) throw error;
         if (!data || !data.length) break;
@@ -1224,20 +1319,61 @@
         offset += EXPORT_BATCH_SIZE;
       }
 
+      if (isAllClubs) {
+        all.sort((a, b) => {
+          const hasClubA = a.current_club_id !== null && a.current_club_id !== undefined;
+          const hasClubB = b.current_club_id !== null && b.current_club_id !== undefined;
+          if (hasClubA !== hasClubB) return hasClubA ? -1 : 1;
+          const clubCmp = clubName(a.current_club_id).localeCompare(clubName(b.current_club_id), 'ar');
+          if (clubCmp !== 0) return clubCmp;
+          return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
+        });
+      }
+
+      const showClubCol = isAllClubs;
       state.rosterRows = all;
-      state.rosterClubName = clubName(clubId);
+      state.rosterIncludeClub = showClubCol;
+
+      let title = '';
+      let fileLabel = '';
+      let displayDiv = divFilter;
+
+      if (isAllClubs) {
+        title = catFilter ? `كشف جميع اللاعبين — فئة: ${catFilter}` : 'كشف جميع اللاعبين';
+        fileLabel = catFilter ? `كل-الأندية-${catFilter}` : 'كل-الأندية';
+      } else if (isFreeAgents) {
+        title = catFilter ? `كشف اللاعبين الأحرار — فئة: ${catFilter}` : 'كشف اللاعبين الأحرار (بدون نادٍ)';
+        fileLabel = catFilter ? `لاعبون-أحرار-${catFilter}` : 'لاعبون-أحرار';
+      } else {
+        const cName = clubName(clubVal);
+        title = `كشف لاعبي نادي: ${cName}`;
+        fileLabel = catFilter ? `${cName}-${catFilter}` : cName;
+        displayDiv = selectedClub && selectedClub.division ? selectedClub.division : '';
+      }
+
+      state.rosterClubName = fileLabel;
 
       const seasonStart = state.settings && state.settings.season_start_date ? state.settings.season_start_date : '';
       if (el('roster-season-label')) {
         el('roster-season-label').textContent = seasonStart ? `تاريخ بداية الموسم: ${seasonStart}` : '';
       }
 
-      el('roster-title').textContent = `كشف لاعبي نادي: ${state.rosterClubName}`;
-      el('roster-meta').textContent = `تاريخ الإصدار: ${todayIso()} — العدد الإجمالي: ${all.length} لاعب${divFilter ? ` — الدرجة: ${divFilter}` : ''}`;
+      const metaParts = [`تاريخ الإصدار: ${todayIso()}`, `العدد الإجمالي: ${all.length} لاعب`];
+      if (displayDiv) metaParts.push(`الدرجة: ${displayDiv}`);
+      if (catFilter) metaParts.push(`الفئة: ${catFilter}`);
+      if (rawSearch) metaParts.push(`بحث: ${rawSearch}`);
+
+      el('roster-title').textContent = title;
+      el('roster-meta').textContent = metaParts.join(' — ');
+
+      if (el('roster-club-col-header')) {
+        el('roster-club-col-header').classList.toggle('hidden', !showClubCol);
+      }
 
       const tbody = el('roster-tbody');
+      const colSpan = showClubCol ? 9 : 8;
       if (!all.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">لا يوجد لاعبون مسجلون في هذا النادي وفق الفلتر المختار</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-cell">لا يوجد لاعبون مطابقون للخيارات المحددة</td></tr>`;
       } else {
         tbody.innerHTML = all
           .map((p, idx) => `
@@ -1248,6 +1384,7 @@
               <td dir="ltr">${escapeHtml(p.national_id)}</td>
               <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
               <td>${escapeHtml(p.registered_category || '-')}</td>
+              ${showClubCol ? `<td>${escapeHtml(clubName(p.current_club_id))}</td>` : ''}
               <td>${escapeHtml(p.division || '-')}</td>
               <td>${escapeHtml(p.notes || '')}</td>
             </tr>
@@ -1264,20 +1401,27 @@
 
   function exportRosterCsv() {
     if (!state.rosterRows.length) return;
-    downloadCsv(
-      `roster-${state.rosterClubName}-${todayIso()}.csv`,
-      ['#', 'كود اللاعب', 'الاسم الكامل', 'رقم الهوية', 'تاريخ الميلاد', 'الفئة', 'الدرجة', 'ملاحظات'],
-      state.rosterRows.map((p, idx) => [
+    const includeClub = state.rosterIncludeClub;
+    const headers = includeClub
+      ? ['#', 'كود اللاعب', 'الاسم الكامل', 'رقم الهوية', 'تاريخ الميلاد', 'الفئة', 'النادي', 'الدرجة', 'ملاحظات']
+      : ['#', 'كود اللاعب', 'الاسم الكامل', 'رقم الهوية', 'تاريخ الميلاد', 'الفئة', 'الدرجة', 'ملاحظات'];
+
+    const rows = state.rosterRows.map((p, idx) => {
+      const base = [
         idx + 1,
         p.player_code || '',
         p.full_name,
         p.national_id,
         p.birth_date || '',
-        p.registered_category || '',
-        p.division || '',
-        p.notes || ''
-      ])
-    );
+        p.registered_category || ''
+      ];
+      if (includeClub) base.push(p.current_club_id ? clubName(p.current_club_id) : 'بدون نادٍ (حر)');
+      base.push(p.division || '', p.notes || '');
+      return base;
+    });
+
+    const safeName = String(state.rosterClubName || 'roster').replace(/[\\/:*?"<>|]/g, '-');
+    downloadCsv(`roster-${safeName}-${todayIso()}.csv`, headers, rows);
   }
 
   // --- سجل التعديلات (للمدير فقط) ---
@@ -1424,6 +1568,12 @@
       state.playersPage = 1;
       loadPlayers();
     });
+    if (el('player-category-filter')) {
+      el('player-category-filter').addEventListener('change', () => {
+        state.playersPage = 1;
+        loadPlayers();
+      });
+    }
     el('player-page-size').addEventListener('change', () => {
       state.playersPageSize = Number(el('player-page-size').value) || 25;
       state.playersPage = 1;
@@ -1437,6 +1587,7 @@
       el('player-search').value = '';
       el('player-club-filter').value = '';
       el('player-division-filter').value = '';
+      if (el('player-category-filter')) el('player-category-filter').value = '';
       state.playersPage = 1;
       loadPlayers();
     });
@@ -1564,7 +1715,30 @@
     });
 
     // أحداث كشف النادي
+    const debouncedRosterLoad = debounce(() => {
+      if (el('roster-club-select').value) loadRoster();
+    }, 350);
+
+    el('roster-club-select').addEventListener('change', () => {
+      syncRosterDivisionFromClub();
+      if (el('roster-club-select').value) loadRoster();
+      else clearRosterTable();
+    });
+    if (el('roster-category-filter')) {
+      el('roster-category-filter').addEventListener('change', () => {
+        if (el('roster-club-select').value) loadRoster();
+      });
+    }
+    el('roster-division-filter').addEventListener('input', () => {
+      if (!el('roster-division-filter').readOnly) debouncedRosterLoad();
+    });
+    if (el('roster-search')) {
+      el('roster-search').addEventListener('input', debouncedRosterLoad);
+    }
     el('btn-load-roster').addEventListener('click', loadRoster);
+    if (el('btn-roster-reset')) {
+      el('btn-roster-reset').addEventListener('click', resetRosterView);
+    }
     el('btn-print-roster').addEventListener('click', () => window.print());
     el('btn-export-roster').addEventListener('click', exportRosterCsv);
 

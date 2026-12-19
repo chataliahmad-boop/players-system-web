@@ -109,6 +109,9 @@
             <option value="__none__">بدون نادٍ (حر)</option>
           </select>
           <input id="player-division-filter" type="text" list="divisions-datalist" placeholder="فلترة بالدرجة..." />
+          <select id="player-category-filter" title="تصفية حسب الفئة">
+            <option value="">كل الفئات</option>
+          </select>
           <select id="player-page-size" title="عدد السجلات في الصفحة">
             <option value="25">25 / صفحة</option>
             <option value="50">50 / صفحة</option>
@@ -255,19 +258,28 @@
           </div>
         </div>
 
-        <div class="filters-grid filters-compact no-print">
+        <div class="filters-grid no-print">
           <select id="roster-club-select">
             <option value="">— اختر النادي —</option>
+            <option value="__all__">كل الأندية</option>
+            <option value="__none__">بدون نادٍ (حر)</option>
           </select>
           <input id="roster-division-filter" type="text" list="divisions-datalist" placeholder="تصفية بالدرجة (اختياري)..." />
-          <button id="btn-load-roster" type="button" class="btn btn-secondary">عرض الكشف</button>
+          <select id="roster-category-filter" title="تصفية حسب الفئة">
+            <option value="">كل الفئات</option>
+          </select>
+          <input id="roster-search" type="search" placeholder="بحث بالاسم أو الهوية أو الكود (اختياري)..." />
+          <div class="filter-buttons">
+            <button id="btn-load-roster" type="button" class="btn btn-secondary">عرض الكشف</button>
+            <button id="btn-roster-reset" type="button" class="btn btn-ghost">مسح</button>
+          </div>
         </div>
 
         <div id="roster-print-area" class="roster-print-area">
           <div class="roster-header">
             <p id="roster-org-title" class="roster-org-title"></p>
             <p id="roster-season-label" class="muted" style="margin:4px 0;"></p>
-            <h3 id="roster-title">اختر نادياً لعرض الكشف</h3>
+            <h3 id="roster-title">اختر نادياً أو «كل الأندية» لعرض الكشف</h3>
             <p id="roster-meta" class="muted"></p>
           </div>
 
@@ -281,12 +293,13 @@
                   <th>رقم الهوية</th>
                   <th>تاريخ الميلاد</th>
                   <th>الفئة</th>
+                  <th id="roster-club-col-header" class="hidden">النادي</th>
                   <th>الدرجة</th>
                   <th>ملاحظات</th>
                 </tr>
               </thead>
               <tbody id="roster-tbody">
-                <tr><td colspan="8" class="empty-cell">اختر نادياً ثم اضغط «عرض الكشف»</td></tr>
+                <tr><td colspan="8" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>
               </tbody>
             </table>
           </div>
