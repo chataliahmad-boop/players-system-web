@@ -19,7 +19,7 @@
         <div class="brand-badge">⚽</div>
         <div>
           <h1 id="auth-system-title">نظام شؤون اللاعبين</h1>
-          <p class="muted">تسجيل الدخول مخصص للمستخدمين المصرح لهم فقط</p>
+          <p id="auth-subtitle" class="muted">تسجيل الدخول مخصص للمستخدمين المصرح لهم فقط</p>
         </div>
       </div>
 
@@ -27,6 +27,10 @@
         يرجى فتح ملف <strong>config.js</strong> ولصق المفتاح العام من Supabase (<code>Publishable</code> أو <code>anon</code>) ثم إعادة تحميل الصفحة.
       </div>
 
+      <div id="auth-error" class="alert alert-danger hidden"></div>
+      <div id="auth-success" class="alert alert-success hidden"></div>
+
+      <!-- 1) تسجيل الدخول -->
       <form id="login-form" class="form-stack">
         <div class="field">
           <label for="login-email">البريد الإلكتروني</label>
@@ -36,8 +40,87 @@
           <label for="login-password">كلمة المرور</label>
           <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••" dir="ltr" />
         </div>
-        <div id="auth-error" class="alert alert-danger hidden"></div>
         <button id="login-btn" type="submit" class="btn btn-primary btn-block">تسجيل الدخول</button>
+        <div class="auth-links">
+          <button type="button" class="link-btn" data-auth-switch="signup">إنشاء حساب جديد</button>
+          <button type="button" class="link-btn" data-auth-switch="forgot">نسيت كلمة المرور؟</button>
+        </div>
+        <div class="auth-links auth-links-center">
+          <button type="button" class="link-btn" data-auth-switch="resend">إعادة إرسال رابط تفعيل البريد</button>
+        </div>
+      </form>
+
+      <!-- 2) إنشاء حساب جديد -->
+      <form id="signup-form" class="form-stack hidden">
+        <div class="field">
+          <label for="signup-name">الاسم الكامل</label>
+          <input id="signup-name" type="text" required autocomplete="name" placeholder="الاسم الثلاثي أو الرباعي" />
+        </div>
+        <div class="field">
+          <label for="signup-email">البريد الإلكتروني</label>
+          <input id="signup-email" type="email" required autocomplete="email" placeholder="example@domain.com" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="signup-password">كلمة المرور (8 أحرف على الأقل)</label>
+          <input id="signup-password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="signup-password-confirm">تأكيد كلمة المرور</label>
+          <input id="signup-password-confirm" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+        </div>
+        <p class="auth-note">
+          بعد التسجيل ستصلك رسالة لتوثيق بريدك الإلكتروني، ويبقى الحساب بانتظار موافقة مدير النظام وتحديد صلاحيتك.
+        </p>
+        <button id="signup-btn" type="submit" class="btn btn-primary btn-block">إنشاء الحساب</button>
+        <div class="auth-links auth-links-center">
+          <button type="button" class="link-btn" data-auth-switch="login">لديك حساب بالفعل؟ تسجيل الدخول</button>
+        </div>
+      </form>
+
+      <!-- 3) استرداد كلمة المرور -->
+      <form id="forgot-form" class="form-stack hidden">
+        <div class="field">
+          <label for="forgot-email">البريد الإلكتروني المسجّل</label>
+          <input id="forgot-email" type="email" required autocomplete="email" placeholder="example@domain.com" dir="ltr" />
+        </div>
+        <p class="auth-note">
+          سنرسل لك رابطاً آمناً لإعادة تعيين كلمة المرور إلى بريدك الإلكتروني.
+        </p>
+        <button id="forgot-btn" type="submit" class="btn btn-primary btn-block">إرسال رابط الاسترداد</button>
+        <div class="auth-links auth-links-center">
+          <button type="button" class="link-btn" data-auth-switch="login">العودة لتسجيل الدخول</button>
+        </div>
+      </form>
+
+      <!-- 4) إعادة إرسال رابط تأكيد البريد -->
+      <form id="resend-form" class="form-stack hidden">
+        <div class="field">
+          <label for="resend-email">البريد الإلكتروني</label>
+          <input id="resend-email" type="email" required autocomplete="email" placeholder="example@domain.com" dir="ltr" />
+        </div>
+        <p class="auth-note">
+          إذا لم تصلك رسالة التفعيل أو انتهت صلاحية الرابط السابق، أعد إرسال رابط جديد من هنا.
+        </p>
+        <button id="resend-btn" type="submit" class="btn btn-primary btn-block">إعادة إرسال رابط التفعيل</button>
+        <div class="auth-links auth-links-center">
+          <button type="button" class="link-btn" data-auth-switch="login">العودة لتسجيل الدخول</button>
+        </div>
+      </form>
+
+      <!-- 5) تعيين كلمة مرور جديدة (تظهر تلقائياً بعد فتح رابط الاسترداد) -->
+      <form id="reset-password-form" class="form-stack hidden">
+        <div class="field">
+          <label for="reset-new-password">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+          <input id="reset-new-password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="reset-confirm-password">تأكيد كلمة المرور الجديدة</label>
+          <input id="reset-confirm-password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+        </div>
+        <button id="reset-btn" type="submit" class="btn btn-primary btn-block">حفظ كلمة المرور الجديدة</button>
+        <div class="auth-links auth-links-center">
+          <button type="button" class="link-btn" data-auth-switch="login">إلغاء والعودة لتسجيل الدخول</button>
+        </div>
       </form>
     </div>
   </section>

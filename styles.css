@@ -97,6 +97,43 @@ body {
   font-size: 1.25rem;
 }
 
+/* روابط وملاحظات نماذج المصادقة */
+.auth-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.auth-links-center {
+  justify-content: center;
+}
+
+.link-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--primary-hover);
+}
+
+.auth-note {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 /* الشريط العلوي */
 .topbar {
   background: var(--surface);

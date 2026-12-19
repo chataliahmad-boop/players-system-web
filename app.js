@@ -1,6 +1,18 @@
 (function () {
   'use strict';
 
+  const initialHashParams = new URLSearchParams(
+    window.location.hash ? window.location.hash.slice(1) : ''
+  );
+  const initialSearchParams = new URLSearchParams(window.location.search || '');
+  const initialAuthType = initialHashParams.get('type') || initialSearchParams.get('type') || '';
+  const initialAuthError =
+    initialHashParams.get('error_description') ||
+    initialSearchParams.get('error_description') ||
+    initialHashParams.get('error') ||
+    initialSearchParams.get('error') ||
+    '';
+
   const cfg = window.APP_CONFIG || {};
   const EXPORT_BATCH_SIZE = 500;
   const DEFAULT_NATIONAL_ID_LENGTH = 9;
@@ -53,7 +65,10 @@
     rosterIncludeClub: false,
     selectedMovementPlayer: null,
     realtimeChannel: null,
-    refreshTimer: null
+    refreshTimer: null,
+    isPasswordRecovery: !initialAuthError && initialAuthType === 'recovery',
+    emailVerifiedRedirect: !initialAuthError && (initialAuthType === 'signup' || initialAuthType === 'email'),
+    nextAuthBanner: null
   };
 
   const el = (id) => document.getElementById(id);
@@ -347,25 +362,133 @@
   }
 
   // --- المصادقة ---
-  function showAuthScreen(errorMsg = '') {
-    el('app-screen').classList.add('hidden');
-    el('auth-screen').classList.remove('hidden');
-    const errBox = el('auth-error');
-    if (errorMsg) {
-      errBox.textContent = errorMsg;
-      errBox.classList.remove('hidden');
-    } else {
-      errBox.classList.add('hidden');
+  function clearAuthUrlParams() {
+    if (window.location.hash || window.location.search) {
+      window.history.replaceState({}, document.title, window.location.pathname);
     }
   }
 
-  async function initSession(session) {
+  function getAuthRedirectUrl() {
+    return `${window.location.origin}${window.location.pathname}`;
+  }
+
+  function translateAuthLinkError(msg) {
+    const lower = String(msg || '').toLowerCase();
+    if (lower.includes('expired') || lower.includes('invalid')) {
+      return 'رابط التأكيد أو استرداد كلمة المرور غير صالح أو منتهي الصلاحية. اطلب رابطاً جديداً.';
+    }
+    return `تعذّر إكمال التحقق عبر الرابط: ${msg}`;
+  }
+
+  function translateAuthError(error, fallback = 'تعذّر تنفيذ الطلب، حاول مجدداً.') {
+    const msg = String((error && error.message) || '').toLowerCase();
+    const code = String((error && error.code) || '').toLowerCase();
+    if (code === 'over_email_send_rate_limit' || msg.includes('rate limit')) {
+      return 'تم تجاوز حد إرسال الرسائل المؤقت. انتظر قليلاً ثم أعد المحاولة.';
+    }
+    if (code === 'user_already_exists' || msg.includes('already registered')) {
+      return 'هذا البريد الإلكتروني مسجّل مسبقاً. جرّب تسجيل الدخول أو استرداد كلمة المرور.';
+    }
+    if (code === 'weak_password' || msg.includes('password should be')) {
+      return 'كلمة المرور ضعيفة أو أقصر من الحد المطلوب (استخدم 8 أحرف على الأقل).';
+    }
+    if (code === 'same_password' || msg.includes('different from the old password')) {
+      return 'اختر كلمة مرور جديدة مختلفة عن كلمة المرور السابقة.';
+    }
+    if (code === 'email_address_invalid' || msg.includes('invalid email')) {
+      return 'صيغة البريد الإلكتروني غير صحيحة.';
+    }
+    if (code === 'signup_disabled' || msg.includes('signups not allowed')) {
+      return 'إنشاء الحسابات الجديدة موقوف حالياً من إعدادات Supabase.';
+    }
+    return (error && error.message) || fallback;
+  }
+
+  let pendingAuthLinkError = initialAuthError ? translateAuthLinkError(initialAuthError) : '';
+  if (initialAuthError) {
+    clearAuthUrlParams();
+  }
+
+  function setAuthMessage(errorMsg = '', successMsg = '') {
+    const errBox = el('auth-error');
+    const okBox = el('auth-success');
+    if (errBox) {
+      if (errorMsg) {
+        errBox.textContent = errorMsg;
+        errBox.classList.remove('hidden');
+      } else {
+        errBox.textContent = '';
+        errBox.classList.add('hidden');
+      }
+    }
+    if (okBox) {
+      if (successMsg) {
+        okBox.textContent = successMsg;
+        okBox.classList.remove('hidden');
+      } else {
+        okBox.textContent = '';
+        okBox.classList.add('hidden');
+      }
+    }
+  }
+
+  function switchAuthMode(mode = 'login', clearMessages = true) {
+    const forms = {
+      login: 'login-form',
+      signup: 'signup-form',
+      forgot: 'forgot-form',
+      resend: 'resend-form',
+      reset: 'reset-password-form'
+    };
+    const subtitles = {
+      login: 'تسجيل الدخول مخصص للمستخدمين المصرح لهم فقط',
+      signup: 'إنشاء حساب جديد (يتطلب توثيق البريد وتفعيل المدير)',
+      forgot: 'أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور',
+      resend: 'أعد إرسال رسالة تأكيد البريد الإلكتروني',
+      reset: 'أدخل كلمة المرور الجديدة لحسابك'
+    };
+    Object.entries(forms).forEach(([key, id]) => {
+      const form = el(id);
+      if (form) form.classList.toggle('hidden', key !== mode);
+    });
+    if (el('auth-subtitle')) {
+      el('auth-subtitle').textContent = subtitles[mode] || subtitles.login;
+    }
+    if (clearMessages) setAuthMessage('', '');
+  }
+
+  function showAuthScreen(errorMsg = '', successMsg = '', mode = 'login') {
+    el('app-screen').classList.add('hidden');
+    el('auth-screen').classList.remove('hidden');
+    switchAuthMode(mode, false);
+    setAuthMessage(errorMsg, successMsg);
+  }
+
+  async function initSession(session, event = '') {
+    if (event === 'PASSWORD_RECOVERY' || (state.isPasswordRecovery && session)) {
+      state.isPasswordRecovery = true;
+      state.session = session;
+      clearAuthUrlParams();
+      showAuthScreen('', 'تم التحقق من الرابط. أدخل كلمة المرور الجديدة الآن.', 'reset');
+      return;
+    }
+
     if (!session) {
       stopRealtime();
       state.session = null;
       state.profile = null;
       state.settings = null;
-      showAuthScreen();
+      const banner = state.nextAuthBanner;
+      state.nextAuthBanner = null;
+      if (banner) {
+        showAuthScreen(banner.error || '', banner.success || '', 'login');
+      } else if (pendingAuthLinkError) {
+        const msg = pendingAuthLinkError;
+        pendingAuthLinkError = '';
+        showAuthScreen(msg, '', 'login');
+      } else {
+        showAuthScreen('', '', 'login');
+      }
       return;
     }
 
@@ -376,15 +499,31 @@
       .single();
 
     if (error || !profile) {
+      const msg = state.emailVerifiedRedirect
+        ? { error: '', success: 'تم توثيق بريدك الإلكتروني بنجاح! حسابك الآن بانتظار تفعيل مدير النظام وتحديد صلاحيتك.' }
+        : { error: 'هذا الحساب غير مفعّل بعد في جدول الصلاحيات (profiles). تواصل مع مدير النظام لتفعيله وتحديد دورك.', success: '' };
+      state.emailVerifiedRedirect = false;
+      clearAuthUrlParams();
+      state.nextAuthBanner = msg;
       await db.auth.signOut();
-      showAuthScreen('هذا الحساب غير مفعّل في جدول الصلاحيات (profiles). تواصل مع مدير النظام.');
+      showAuthScreen(msg.error, msg.success, 'login');
       return;
     }
 
     if (!profile.is_active) {
+      const msg = { error: 'تم تعطيل هذا الحساب. تواصل مع مدير النظام.', success: '' };
+      state.emailVerifiedRedirect = false;
+      clearAuthUrlParams();
+      state.nextAuthBanner = msg;
       await db.auth.signOut();
-      showAuthScreen('تم تعطيل هذا الحساب. تواصل مع مدير النظام.');
+      showAuthScreen(msg.error, '', 'login');
       return;
+    }
+
+    if (state.emailVerifiedRedirect) {
+      state.emailVerifiedRedirect = false;
+      clearAuthUrlParams();
+      showToast('تم توثيق بريدك الإلكتروني بنجاح', 'success');
     }
 
     state.session = session;
@@ -1515,26 +1654,222 @@
 
     refreshCategoriesDatalist();
 
-    // تسجيل الدخول
+    // التبديل بين نماذج المصادقة
+    switchAuthMode('login', false);
+    document.querySelectorAll('[data-auth-switch]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const target = btn.dataset.authSwitch;
+        if (target === 'login' && state.isPasswordRecovery) {
+          state.isPasswordRecovery = false;
+          clearAuthUrlParams();
+          if (db) await db.auth.signOut();
+        }
+        if (target === 'resend' && el('login-email').value.trim() && !el('resend-email').value.trim()) {
+          el('resend-email').value = el('login-email').value.trim();
+        }
+        switchAuthMode(target, true);
+      });
+    });
+
+    // 1) تسجيل الدخول
     el('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
-        showAuthScreen('ملف config.js غير مكتمل.');
+        showAuthScreen('ملف config.js غير مكتمل.', '', 'login');
         return;
       }
       const btn = el('login-btn');
+      const email = el('login-email').value.trim();
       btn.disabled = true;
-      el('auth-error').classList.add('hidden');
+      setAuthMessage('', '');
       try {
         const { error } = await db.auth.signInWithPassword({
-          email: el('login-email').value.trim(),
+          email,
           password: el('login-password').value
         });
         if (error) {
-          showAuthScreen('البريد الإلكتروني أو كلمة المرور غير صحيحة.');
+          const msg = String(error.message || '').toLowerCase();
+          if (msg.includes('email not confirmed') || error.code === 'email_not_confirmed') {
+            if (el('resend-email')) el('resend-email').value = email;
+            showAuthScreen(
+              'لم يتم توثيق بريدك الإلكتروني بعد. افتح رسالة التفعيل في بريدك أو اضغط «إعادة إرسال رابط تفعيل البريد».',
+              '',
+              'login'
+            );
+          } else {
+            showAuthScreen('البريد الإلكتروني أو كلمة المرور غير صحيحة.', '', 'login');
+          }
         }
       } catch {
-        showAuthScreen('تعذّر الاتصال بالخادم، تحقق من الإنترنت.');
+        showAuthScreen('تعذّر الاتصال بالخادم، تحقق من الإنترنت.', '', 'login');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // 2) إنشاء حساب جديد
+    el('signup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!db) {
+        showAuthScreen('ملف config.js غير مكتمل.', '', 'signup');
+        return;
+      }
+      const fullName = el('signup-name').value.trim();
+      const email = el('signup-email').value.trim();
+      const password = el('signup-password').value;
+      const confirmPass = el('signup-password-confirm').value;
+
+      if (!fullName || !email) {
+        setAuthMessage('الاسم الكامل والبريد الإلكتروني مطلوبان.', '');
+        return;
+      }
+      if (password.length < 8) {
+        setAuthMessage('كلمة المرور يجب أن تكون 8 أحرف على الأقل.', '');
+        return;
+      }
+      if (password !== confirmPass) {
+        setAuthMessage('كلمتا المرور غير متطابقتين.', '');
+        return;
+      }
+
+      const btn = el('signup-btn');
+      btn.disabled = true;
+      setAuthMessage('', '');
+      try {
+        const { data, error } = await db.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: fullName },
+            emailRedirectTo: getAuthRedirectUrl()
+          }
+        });
+        if (error) {
+          setAuthMessage(translateAuthError(error, 'تعذّر إنشاء الحساب.'), '');
+          return;
+        }
+        // تجنب تسريب وجود الحساب إذا كان البريد مسجلاً ومفعلاً مسبقاً
+        if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          el('signup-form').reset();
+          setAuthMessage(
+            '',
+            'إذا لم يكن هذا البريد مسجّلاً مسبقاً، ستصلك رسالة تأكيد خلال دقائق. وإن كان لديك حساب بالفعل فجرّب تسجيل الدخول أو استرداد كلمة المرور.'
+          );
+          return;
+        }
+        if (el('resend-email')) el('resend-email').value = email;
+        el('signup-form').reset();
+        if (!data || !data.session) {
+          setAuthMessage(
+            '',
+            'تم إنشاء الحساب بنجاح! افتح بريدك الإلكتروني (أو مجلد الرسائل غير المرغوب فيها) واضغط على رابط التفعيل، ثم انتظر تفعيل مدير النظام.'
+          );
+        }
+      } catch {
+        setAuthMessage('تعذّر الاتصال بالخادم، تحقق من الإنترنت.', '');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // 3) إرسال رابط استرداد كلمة المرور
+    el('forgot-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!db) {
+        showAuthScreen('ملف config.js غير مكتمل.', '', 'forgot');
+        return;
+      }
+      const email = el('forgot-email').value.trim();
+      const btn = el('forgot-btn');
+      btn.disabled = true;
+      setAuthMessage('', '');
+      try {
+        const { error } = await db.auth.resetPasswordForEmail(email, {
+          redirectTo: getAuthRedirectUrl()
+        });
+        if (error) {
+          setAuthMessage(translateAuthError(error, 'تعذّر إرسال رابط الاسترداد.'), '');
+          return;
+        }
+        setAuthMessage(
+          '',
+          'إذا كان البريد الإلكتروني مسجّلاً في النظام، فستصلك رسالة تحتوي على رابط إعادة تعيين كلمة المرور خلال دقائق (تحقق أيضاً من مجلد البريد غير المرغوب فيه).'
+        );
+      } catch {
+        setAuthMessage('تعذّر الاتصال بالخادم، تحقق من الإنترنت.', '');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // 4) إعادة إرسال رابط تأكيد البريد
+    el('resend-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!db) {
+        showAuthScreen('ملف config.js غير مكتمل.', '', 'resend');
+        return;
+      }
+      const email = el('resend-email').value.trim();
+      const btn = el('resend-btn');
+      btn.disabled = true;
+      setAuthMessage('', '');
+      try {
+        const { error } = await db.auth.resend({
+          type: 'signup',
+          email,
+          options: { emailRedirectTo: getAuthRedirectUrl() }
+        });
+        if (error) {
+          setAuthMessage(translateAuthError(error, 'تعذّر إعادة إرسال رابط التفعيل.'), '');
+          return;
+        }
+        setAuthMessage(
+          '',
+          'إذا كان الحساب مسجّلاً وبانتظار التوثيق، فقد أُعيد إرسال رابط التفعيل إلى بريدك الإلكتروني.'
+        );
+      } catch {
+        setAuthMessage('تعذّر الاتصال بالخادم، تحقق من الإنترنت.', '');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // 5) تعيين كلمة مرور جديدة بعد فتح رابط الاسترداد
+    el('reset-password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!db) {
+        showAuthScreen('ملف config.js غير مكتمل.', '', 'reset');
+        return;
+      }
+      const newPassword = el('reset-new-password').value;
+      const confirmPass = el('reset-confirm-password').value;
+      if (newPassword.length < 8) {
+        setAuthMessage('كلمة المرور يجب أن تكون 8 أحرف على الأقل.', '');
+        return;
+      }
+      if (newPassword !== confirmPass) {
+        setAuthMessage('كلمتا المرور غير متطابقتين.', '');
+        return;
+      }
+
+      const btn = el('reset-btn');
+      btn.disabled = true;
+      setAuthMessage('', '');
+      try {
+        const { error } = await db.auth.updateUser({ password: newPassword });
+        if (error) {
+          setAuthMessage(translateAuthError(error, 'تعذّر تحديث كلمة المرور. اطلب رابط استرداد جديداً.'), '');
+          return;
+        }
+        const okMsg = { error: '', success: 'تم تحديث كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بكلمة المرور الجديدة.' };
+        state.isPasswordRecovery = false;
+        state.nextAuthBanner = okMsg;
+        clearAuthUrlParams();
+        el('reset-password-form').reset();
+        await db.auth.signOut();
+        showAuthScreen('', okMsg.success, 'login');
+      } catch {
+        setAuthMessage('تعذّر الاتصال بالخادم، تحقق من الإنترنت.', '');
       } finally {
         btn.disabled = false;
       }
@@ -1813,11 +2148,13 @@
 
   if (!isConfigured) {
     el('config-warning').classList.remove('hidden');
-    el('login-btn').disabled = true;
+    ['login-btn', 'signup-btn', 'forgot-btn', 'resend-btn', 'reset-btn'].forEach((id) => {
+      if (el(id)) el(id).disabled = true;
+    });
   } else {
-    db.auth.onAuthStateChange((_event, session) => {
+    db.auth.onAuthStateChange((event, session) => {
       // تأجيل الاستدعاء لتجنب تعليق داخل دورة Auth نفسها
-      setTimeout(() => initSession(session), 0);
+      setTimeout(() => initSession(session, event), 0);
     });
   }
 })();
