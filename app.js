@@ -3,6 +3,16 @@
 
   const cfg = window.APP_CONFIG || {};
   const EXPORT_BATCH_SIZE = 500;
+  const DEFAULT_NATIONAL_ID_LENGTH = 9;
+  const DEFAULT_AGE_CATEGORIES = [
+    { name: 'مصنف', from_year: 1960, to_year: 2006 },
+    { name: 'شباب', from_year: 2007, to_year: 2008 },
+    { name: 'فتيان', from_year: 2009, to_year: 2010 },
+    { name: 'ناشئين', from_year: 2011, to_year: 2012 },
+    { name: 'أشبال', from_year: 2013, to_year: 2014 },
+    { name: 'براعم', from_year: 2015, to_year: 2030 }
+  ];
+
   const ROLE_LABELS = {
     admin: 'مدير النظام',
     editor: 'محرّر بيانات',
@@ -113,6 +123,89 @@
       }).format(new Date(iso));
     } catch {
       return iso;
+    }
+  }
+
+  function formatIdLengthLabel(n) {
+    if (n === 1) return 'خانة واحدة';
+    if (n === 2) return 'خانتين';
+    if (n >= 3 && n <= 10) return `${n} خانات`;
+    return `${n} خانة`;
+  }
+
+  function getNationalIdLength() {
+    const n = Number(state.settings && state.settings.national_id_length);
+    return Number.isInteger(n) && n >= 1 && n <= 30 ? n : DEFAULT_NATIONAL_ID_LENGTH;
+  }
+
+  function normalizeAgeCategories(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((item) => ({
+        name: String(item && item.name != null ? item.name : '').trim(),
+        from_year: Number(item && item.from_year),
+        to_year: Number(item && item.to_year)
+      }))
+      .filter((item) => item.name && Number.isInteger(item.from_year) && Number.isInteger(item.to_year));
+  }
+
+  function getActiveAgeCategories() {
+    if (state.settings && Array.isArray(state.settings.age_categories)) {
+      return normalizeAgeCategories(state.settings.age_categories);
+    }
+    return DEFAULT_AGE_CATEGORIES;
+  }
+
+  function getBirthYear(dateStr) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+    if (!m) return null;
+    const y = Number(m[1]);
+    return y >= 1900 && y <= 2100 ? y : null;
+  }
+
+  function findCategoryByBirthDate(dateStr, categories = null) {
+    const year = getBirthYear(dateStr);
+    if (!year) return null;
+    const list = Array.isArray(categories) ? categories : getActiveAgeCategories();
+    return list.find((cat) => year >= cat.from_year && year <= cat.to_year) || null;
+  }
+
+  function refreshCategoriesDatalist() {
+    const catList = el('categories-datalist');
+    if (!catList) return;
+    const names = new Set();
+    getActiveAgeCategories().forEach((c) => {
+      if (c.name) names.add(c.name);
+    });
+    if (state.settings && Array.isArray(state.settings.categories)) {
+      state.settings.categories.forEach((c) => {
+        const trimmed = String(c || '').trim();
+        if (trimmed) names.add(trimmed);
+      });
+    }
+    catList.innerHTML = Array.from(names)
+      .map((c) => `<option value="${escapeHtml(c)}"></option>`)
+      .join('');
+  }
+
+  function applyBirthDateCategoryAutoFill() {
+    const birthDate = el('p-birth-date').value;
+    const hint = el('p-category-hint');
+    if (!birthDate) {
+      if (hint) hint.textContent = '';
+      return;
+    }
+    const year = getBirthYear(birthDate);
+    if (!year) {
+      if (hint) hint.textContent = '';
+      return;
+    }
+    const matched = findCategoryByBirthDate(birthDate);
+    if (matched) {
+      el('p-category').value = matched.name;
+      if (hint) hint.textContent = `تلقائياً حسب سنة الميلاد ${year} (${matched.from_year}–${matched.to_year}).`;
+    } else if (hint) {
+      hint.textContent = `لا توجد فئة مطابقة لسنة ${year} في الإعدادات — يمكنك كتابتها يدوياً.`;
     }
   }
 
@@ -614,6 +707,13 @@
   function openPlayerModal(player = null) {
     el('player-form').reset();
     el('duplicate-alert').classList.add('hidden');
+    if (el('p-category-hint')) el('p-category-hint').textContent = '';
+
+    const expectedLen = getNationalIdLength();
+    if (el('p-national-id-hint')) {
+      el('p-national-id-hint').textContent = `(${expectedLen === 2 ? 'خانتان' : formatIdLengthLabel(expectedLen)})`;
+    }
+
     if (player) {
       el('player-modal-title').textContent = 'تعديل بيانات لاعب';
       el('p-id').value = player.id;
@@ -647,6 +747,7 @@
     const natId = el('p-national-id').value.trim();
     const normName = normalizeArabic(el('p-full-name').value);
     const alertBox = el('duplicate-alert');
+    const expectedLen = getNationalIdLength();
 
     if (!natId && normName.length < 3) {
       alertBox.className = 'alert alert-warning';
@@ -659,6 +760,9 @@
     let isDanger = false;
 
     if (natId) {
+      if (natId.length !== expectedLen) {
+        warnings.push(`تنبيه: طول رقم الهوية (${natId.length}) لا يطابق الطول المعتمد في الإعدادات (${formatIdLengthLabel(expectedLen)}).`);
+      }
       let q = db.from('players').select('id, full_name, national_id, current_club_id').eq('national_id', natId);
       if (editingId) q = q.neq('id', editingId);
       const { data } = await q.limit(3);
@@ -710,6 +814,13 @@
 
     if (!payload.national_id || !payload.full_name) {
       showToast('رقم الهوية والاسم الكامل حقلان مطلوبان', 'error');
+      return;
+    }
+
+    const expectedLen = getNationalIdLength();
+    if (payload.national_id.length !== expectedLen) {
+      showToast(`رقم الهوية يجب أن يتكوّن من ${formatIdLengthLabel(expectedLen)} بالضبط (الحالي: ${payload.national_id.length})`, 'error');
+      el('p-national-id').focus();
       return;
     }
 
@@ -985,7 +1096,7 @@
         : await db.from('movements').insert(payload);
       if (res.error) throw res.error;
 
-      // تحديث نادي اللاعب عند اختيار المزامنة التلقائية وحالة «معتمد»
+      // تحديث نادي اللاعب ودرجته عند اختيار المزامنة التلقائية وحالة «معتمد»
       if (syncClub && movStatus === 'معتمد' && playerId && movType !== 'ترفيع') {
         const { data: latest, error: fetchErr } = await db
           .from('players')
@@ -996,10 +1107,15 @@
         if (fetchErr || !latest) {
           showToast('تم حفظ الحركة، لكن تعذّر قراءة سجل اللاعب لتحديث ناديه تلقائياً.', 'warning');
         } else {
+          const toClub = toClubId ? state.clubsById.get(Number(toClubId)) : null;
           const playerUpdate =
             movType === 'تحرير'
               ? { previous_club_id: fromClubId ?? latest.current_club_id, current_club_id: null }
-              : { previous_club_id: fromClubId ?? latest.current_club_id, current_club_id: toClubId };
+              : {
+                  previous_club_id: fromClubId ?? latest.current_club_id,
+                  current_club_id: toClubId,
+                  ...(toClub && toClub.division ? { division: toClub.division } : {})
+                };
 
           const { data: updated, error: updErr } = await db
             .from('players')
@@ -1011,7 +1127,7 @@
           if (updErr || !updated || !updated.length) {
             showToast('تم حفظ الحركة، لكن حدث تعارض أثناء تحديث نادي اللاعب — يرجى تحديث النادي يدوياً.', 'warning');
           } else {
-            showToast('تم حفظ الحركة وتحديث النادي الحالي للاعب بنجاح', 'success');
+            showToast('تم حفظ الحركة وتحديث النادي والدرجة للاعب بنجاح', 'success');
           }
         }
       } else {
@@ -1110,6 +1226,11 @@
 
       state.rosterRows = all;
       state.rosterClubName = clubName(clubId);
+
+      const seasonStart = state.settings && state.settings.season_start_date ? state.settings.season_start_date : '';
+      if (el('roster-season-label')) {
+        el('roster-season-label').textContent = seasonStart ? `تاريخ بداية الموسم: ${seasonStart}` : '';
+      }
 
       el('roster-title').textContent = `كشف لاعبي نادي: ${state.rosterClubName}`;
       el('roster-meta').textContent = `تاريخ الإصدار: ${todayIso()} — العدد الإجمالي: ${all.length} لاعب${divFilter ? ` — الدرجة: ${divFilter}` : ''}`;
@@ -1241,6 +1362,8 @@
       el('app-system-title').textContent = cfg.SYSTEM_NAME;
     }
 
+    refreshCategoriesDatalist();
+
     // تسجيل الدخول
     el('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1334,6 +1457,17 @@
     el('p-national-id').addEventListener('blur', () => {
       if (el('p-national-id').value.trim()) checkDuplicatePlayer();
     });
+
+    // تعبئة الدرجة تلقائياً عند اختيار النادي الحالي
+    el('p-current-club').addEventListener('change', () => {
+      const clubId = el('p-current-club').value;
+      const club = clubId ? state.clubsById.get(Number(clubId)) : null;
+      el('p-division').value = club && club.division ? club.division : '';
+    });
+
+    // تعبئة الفئة تلقائياً عند إدخال أو تغيير تاريخ الميلاد
+    el('p-birth-date').addEventListener('change', applyBirthDateCategoryAutoFill);
+    el('p-birth-date').addEventListener('input', applyBirthDateCategoryAutoFill);
 
     el('players-tbody').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
@@ -1467,14 +1601,24 @@
     escapeHtml,
     formatDbError,
     formatDateTime,
+    formatIdLengthLabel,
     showToast,
     openModal,
     closeModal,
     isAdmin,
     loadClubs,
+    loadPlayers,
     loadProfilesMap,
     downloadCsv,
     todayIso,
+    normalizeAgeCategories,
+    getActiveAgeCategories,
+    getNationalIdLength,
+    findCategoryByBirthDate,
+    getBirthYear,
+    refreshCategoriesDatalist,
+    DEFAULT_AGE_CATEGORIES,
+    DEFAULT_NATIONAL_ID_LENGTH,
     ROLE_LABELS,
     TABLE_LABELS,
     ACTION_LABELS,

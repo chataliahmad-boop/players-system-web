@@ -266,6 +266,7 @@
         <div id="roster-print-area" class="roster-print-area">
           <div class="roster-header">
             <p id="roster-org-title" class="roster-org-title"></p>
+            <p id="roster-season-label" class="muted" style="margin:4px 0;"></p>
             <h3 id="roster-title">اختر نادياً لعرض الكشف</h3>
             <p id="roster-meta" class="muted"></p>
           </div>
@@ -381,7 +382,7 @@
           </div>
         </div>
 
-        <!-- 2) الإعدادات العامة للنظام والطباعة -->
+        <!-- 2) الإعدادات العامة والموسم والفئات -->
         <div class="settings-section">
           <div class="settings-section-head">
             <h3>الإعدادات العامة والطباعة</h3>
@@ -412,16 +413,66 @@
                   <option value="100">100 سجل</option>
                 </select>
               </div>
-              <div class="field"></div>
+              <div class="field">
+                <label for="s-national-id-length">طول رقم الهوية المطلوب (عدد الخانات)</label>
+                <input id="s-national-id-length" type="number" min="1" max="30" required dir="ltr" />
+              </div>
               <div class="field">
                 <label for="s-divisions">قائمة الدرجات المعتمدة (سطر لكل درجة أو فاصلة)</label>
-                <textarea id="s-divisions" rows="4" placeholder="ممتازة&#10;أولى&#10;ثانية"></textarea>
+                <textarea id="s-divisions" rows="4" placeholder="ممتازة&#10;أولى&#10;ثانية&#10;ثالثة"></textarea>
               </div>
               <div class="field">
-                <label for="s-categories">قائمة الفئات المسجّلة (سطر لكل فئة أو فاصلة)</label>
-                <textarea id="s-categories" rows="4" placeholder="أول&#10;شباب&#10;ناشئين&#10;براعم"></textarea>
+                <label for="s-categories">فئات إضافية للاقتراحات (اختياري — تُدمج مع الفئات العمرية)</label>
+                <textarea id="s-categories" rows="4" placeholder="مثال: رديف&#10;استثناء"></textarea>
               </div>
             </div>
+
+            <!-- إعدادات الموسم والفئات العمرية -->
+            <div style="margin-top:20px; padding-top:16px; border-top:1px solid #e2e8f0;">
+              <div class="settings-section-head">
+                <h3>إعدادات الموسم والفئات العمرية (حسب سنة الميلاد)</h3>
+                <div class="actions-group">
+                  <button id="btn-add-age-cat" type="button" class="btn btn-outline btn-sm">+ إضافة فئة</button>
+                  <button id="btn-shift-season-years" type="button" class="btn btn-outline btn-sm">+1 سنة لكل الفئات</button>
+                </div>
+              </div>
+
+              <div class="form-grid" style="margin-bottom:12px;">
+                <div class="field">
+                  <label for="s-season-start">تاريخ بداية الموسم</label>
+                  <input id="s-season-start" type="date" dir="ltr" />
+                </div>
+                <div class="field" style="display:flex; align-items:flex-end;">
+                  <span class="muted" style="font-size:13px;">
+                    زر «+1 سنة لكل الفئات» يرحّل حدود السنوات تلقائياً مع تثبيت أصغر سنة بداية وأكبر سنة نهاية (مثل 1960 و2030)، ثم اضغط «حفظ الإعدادات».
+                  </span>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>الفئة</th>
+                      <th>من سنة</th>
+                      <th>إلى سنة</th>
+                      <th style="width:90px;">حذف</th>
+                    </tr>
+                  </thead>
+                  <tbody id="age-categories-tbody">
+                    <tr><td colspan="4" class="empty-cell">لا توجد فئات عمرية مضافة</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <button id="btn-recalc-categories" type="button" class="btn btn-secondary btn-sm">إعادة حساب فئات جميع اللاعبين</button>
+                <span class="muted" style="font-size:12px;">
+                  يحدّث حقل «الفئة» لجميع اللاعبين المسجّلين ذوي تاريخ ميلاد مطابق للجدول المحفوظ (احفظ الإعدادات وصدّر نسخة CSV احتياطية أولاً).
+                </span>
+              </div>
+            </div>
+
             <div class="settings-form-actions">
               <button id="btn-save-settings" type="submit" class="btn btn-primary">حفظ الإعدادات</button>
             </div>
@@ -457,7 +508,7 @@
 
         <div class="form-grid">
           <div class="field">
-            <label for="p-national-id">رقم الهوية <span class="req">*</span></label>
+            <label for="p-national-id">رقم الهوية <span class="req">*</span> <span id="p-national-id-hint" class="muted" style="font-weight:400; font-size:12px;">(9 خانات)</span></label>
             <input id="p-national-id" type="text" required dir="ltr" />
           </div>
           <div class="field">
@@ -474,11 +525,13 @@
           </div>
           <div class="field">
             <label for="p-category">الفئة المسجّلة</label>
-            <input id="p-category" type="text" list="categories-datalist" placeholder="مثال: أول / شباب / ناشئين" />
+            <input id="p-category" type="text" list="categories-datalist" placeholder="تُعبّأ تلقائياً من تاريخ الميلاد" />
+            <small id="p-category-hint" class="muted" style="display:block; margin-top:4px; font-size:12px;"></small>
           </div>
           <div class="field">
             <label for="p-division">الدرجة</label>
-            <input id="p-division" type="text" list="divisions-datalist" placeholder="مثال: ممتازة / أولى" />
+            <input id="p-division" type="text" list="divisions-datalist" placeholder="تُعبّأ تلقائياً عند اختيار النادي" />
+            <small class="muted" style="display:block; margin-top:4px; font-size:12px;">تُعبّأ تلقائياً عند اختيار النادي الحالي (قابلة للتعديل اليدوي).</small>
           </div>
           <div class="field">
             <label for="p-current-club">النادي الحالي</label>
@@ -566,7 +619,7 @@
           <div class="field checkbox-field">
             <label class="checkbox-label">
               <input id="m-sync-club" type="checkbox" checked />
-              <span>تحديث النادي الحالي للاعب تلقائياً إذا كانت الحالة «معتمد» (لتسجيل جديد / انتقال / تحرير)</span>
+              <span>تحديث النادي الحالي والدرجة للاعب تلقائياً إذا كانت الحالة «معتمد» (لتسجيل جديد / انتقال / تحرير)</span>
             </label>
           </div>
           <div class="field field-span-2">

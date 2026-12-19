@@ -4,7 +4,28 @@
   const app = window.PLAYERS_APP;
   if (!app || !app.db) return;
 
-  const { db, state, el, escapeHtml, formatDbError, formatDateTime, showToast, openModal, closeModal, isAdmin } = app;
+  const {
+    db,
+    state,
+    el,
+    escapeHtml,
+    formatDbError,
+    formatDateTime,
+    formatIdLengthLabel,
+    showToast,
+    openModal,
+    closeModal,
+    isAdmin,
+    loadPlayers,
+    normalizeAgeCategories,
+    getActiveAgeCategories,
+    getNationalIdLength,
+    findCategoryByBirthDate,
+    refreshCategoriesDatalist,
+    DEFAULT_AGE_CATEGORIES,
+    EXPORT_BATCH_SIZE
+  } = app;
+
   const usersById = new Map();
 
   function parseList(text) {
@@ -16,6 +37,205 @@
           .filter(Boolean)
       )
     );
+  }
+
+  // --- جدول الفئات العمرية ---
+  function renderAgeCategoriesRows(rows) {
+    const tbody = el('age-categories-tbody');
+    if (!tbody) return;
+    if (!rows || !rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-cell">لا توجد فئات عمرية — اضغط «+ إضافة فئة»</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((row, idx) => `
+        <tr data-age-idx="${idx}">
+          <td><input type="text" class="age-cat-name" value="${escapeHtml(row.name ?? '')}" placeholder="مثال: شباب" style="width:100%; min-width:110px;" /></td>
+          <td><input type="number" class="age-cat-from" value="${escapeHtml(row.from_year ?? '')}" dir="ltr" placeholder="2007" style="width:100%; min-width:85px;" /></td>
+          <td><input type="number" class="age-cat-to" value="${escapeHtml(row.to_year ?? '')}" dir="ltr" placeholder="2008" style="width:100%; min-width:85px;" /></td>
+          <td><button type="button" class="btn btn-danger-outline btn-sm" data-action="remove-age-cat" data-idx="${idx}">حذف</button></td>
+        </tr>
+      `)
+      .join('');
+  }
+
+  function readAgeCategoriesFromDom() {
+    const tbody = el('age-categories-tbody');
+    if (!tbody) return [];
+    const trs = Array.from(tbody.querySelectorAll('tr[data-age-idx]'));
+    return trs.map((tr) => ({
+      name: tr.querySelector('.age-cat-name').value.trim(),
+      from_year: tr.querySelector('.age-cat-from').value.trim(),
+      to_year: tr.querySelector('.age-cat-to').value.trim()
+    }));
+  }
+
+  function validateAgeCategories(rawRows) {
+    const parsed = [];
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      if (!r.name && !r.from_year && !r.to_year) continue;
+      const fromY = Number(r.from_year);
+      const toY = Number(r.to_year);
+      if (!r.name) {
+        return { error: `أدخل اسم الفئة في الصف رقم ${i + 1}.` };
+      }
+      if (!Number.isInteger(fromY) || !Number.isInteger(toY) || fromY < 1900 || toY > 2100) {
+        return { error: `تحقق من سنوات الفئة «${r.name}» (أرقام صحيحة بين 1900 و2100).` };
+      }
+      if (fromY > toY) {
+        return { error: `في الفئة «${r.name}»، يجب أن تكون «من سنة» أصغر من أو تساوي «إلى سنة».` };
+      }
+      parsed.push({ name: r.name, from_year: fromY, to_year: toY });
+    }
+
+    const sorted = [...parsed].sort((a, b) => a.from_year - b.from_year || a.to_year - b.to_year);
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1];
+      const curr = sorted[i];
+      if (curr.from_year <= prev.to_year) {
+        return {
+          error: `يوجد تداخل في سنوات الميلاد بين «${prev.name}» (${prev.from_year}–${prev.to_year}) و«${curr.name}» (${curr.from_year}–${curr.to_year}).`
+        };
+      }
+    }
+    return { value: parsed };
+  }
+
+  function shiftSeasonYears() {
+    const { value, error } = validateAgeCategories(readAgeCategoriesFromDom());
+    if (error) {
+      showToast(error, 'warning');
+      return;
+    }
+    if (!value.length) {
+      showToast('لا توجد فئات عمرية لترحيلها.', 'warning');
+      return;
+    }
+
+    const minFrom = Math.min(...value.map((r) => r.from_year));
+    const maxTo = Math.max(...value.map((r) => r.to_year));
+    const shifted = value.map((r) => ({
+      name: r.name,
+      from_year: r.from_year === minFrom ? r.from_year : r.from_year + 1,
+      to_year: r.to_year === maxTo ? r.to_year : r.to_year + 1
+    }));
+
+    if (shifted.some((r) => r.from_year > r.to_year)) {
+      showToast(`لا يمكن ترحيل السنوات أكثر لأن الفئة الأخيرة وصلت إلى الحد الأعلى (${maxTo}). ارفع «إلى سنة» أولاً.`, 'warning');
+      return;
+    }
+
+    renderAgeCategoriesRows(shifted);
+    showToast(`تم ترحيل الفئات +1 سنة (مع تثبيت ${minFrom} و${maxTo}). عدّل تاريخ بداية الموسم إن لزم ثم اضغط «حفظ الإعدادات».`, 'info');
+  }
+
+  async function recalculateAllCategories() {
+    if (!isAdmin()) return;
+
+    const domCheck = validateAgeCategories(readAgeCategoriesFromDom());
+    if (domCheck.error) {
+      showToast(`صحّح جدول الفئات واحفظ الإعدادات أولاً: ${domCheck.error}`, 'warning');
+      return;
+    }
+
+    const saved = normalizeAgeCategories(
+      state.settings && Array.isArray(state.settings.age_categories)
+        ? state.settings.age_categories
+        : DEFAULT_AGE_CATEGORIES
+    );
+    if (JSON.stringify(domCheck.value) !== JSON.stringify(saved)) {
+      showToast('لديك تعديلات غير محفوظة في جدول الفئات — اضغط «حفظ الإعدادات» أولاً قبل إعادة الحساب.', 'warning');
+      return;
+    }
+    if (!saved.length) {
+      showToast('جدول الفئات العمرية فارغ — أضف الفئات واحفظ الإعدادات أولاً.', 'warning');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'سيتم تحديث حقل «الفئة» لجميع اللاعبين الذين يقع تاريخ ميلادهم ضمن النطاقات المحفوظة.\n' +
+      'ملاحظة: قد يُستبدل تصنيف اللاعبين ذوي الفئة الاستثنائية إذا طابق تاريخ ميلادهم أحد النطاقات.\n' +
+      'يُنصح بتصدير نسخة احتياطية CSV للاعبين أولاً.\n\nهل تريد المتابعة؟'
+    );
+    if (!confirmed) return;
+
+    const btn = el('btn-recalc-categories');
+    btn.disabled = true;
+    const originalText = btn.textContent;
+    btn.textContent = 'جاري إعادة الحساب...';
+    try {
+      const all = [];
+      let offset = 0;
+      const batch = EXPORT_BATCH_SIZE || 500;
+      while (true) {
+        const { data, error } = await db
+          .from('players')
+          .select('id, birth_date, registered_category, row_version')
+          .order('id', { ascending: true })
+          .range(offset, offset + batch - 1);
+        if (error) throw error;
+        if (!data || !data.length) break;
+        all.push(...data);
+        if (data.length < batch) break;
+        offset += batch;
+      }
+
+      const toUpdate = [];
+      let unchanged = 0;
+      let skippedNoMatch = 0;
+
+      for (const p of all) {
+        const matched = p.birth_date ? findCategoryByBirthDate(p.birth_date, saved) : null;
+        if (!matched) {
+          skippedNoMatch++;
+          continue;
+        }
+        if ((p.registered_category || '').trim() === matched.name) {
+          unchanged++;
+          continue;
+        }
+        toUpdate.push({ id: p.id, row_version: p.row_version, newCategory: matched.name });
+      }
+
+      let updated = 0;
+      let conflicts = 0;
+      let failed = 0;
+      const chunkSize = 15;
+
+      for (let i = 0; i < toUpdate.length; i += chunkSize) {
+        const chunk = toUpdate.slice(i, i + chunkSize);
+        const results = await Promise.all(
+          chunk.map((item) =>
+            db
+              .from('players')
+              .update({ registered_category: item.newCategory })
+              .eq('id', item.id)
+              .eq('row_version', item.row_version)
+              .select('id')
+          )
+        );
+        for (const r of results) {
+          if (r.error) failed++;
+          else if (!r.data || !r.data.length) conflicts++;
+          else updated++;
+        }
+      }
+
+      const parts = [`تم تحديث فئة ${updated} لاعباً`];
+      if (unchanged) parts.push(`${unchanged} بدون تغيير`);
+      if (skippedNoMatch) parts.push(`${skippedNoMatch} بدون تاريخ ميلاد أو خارج النطاق`);
+      if (conflicts) parts.push(`${conflicts} عُدّلوا من جهاز آخر`);
+      if (failed) parts.push(`${failed} تعذّر تحديثهم`);
+      showToast(parts.join(' • '), failed || conflicts ? 'warning' : 'success');
+
+      if (typeof loadPlayers === 'function') await loadPlayers();
+    } catch (err) {
+      showToast(formatDbError(err, 'تعذّرت إعادة حساب فئات اللاعبين'), 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
   }
 
   function applySettingsToUi(applyDefaultPageSize = false) {
@@ -31,16 +251,24 @@
     const orgEl = el('roster-org-title');
     if (orgEl) orgEl.textContent = s.roster_org_title || '';
 
+    const seasonLabel = el('roster-season-label');
+    if (seasonLabel) {
+      seasonLabel.textContent = s.season_start_date ? `تاريخ بداية الموسم: ${s.season_start_date}` : '';
+    }
+
     const sigRight = el('sig-right-label');
     if (sigRight) sigRight.textContent = s.signature_right || 'توقيع أمين السر';
 
     const sigLeft = el('sig-left-label');
     if (sigLeft) sigLeft.textContent = s.signature_left || 'الاعتماد والختم';
 
-    const catList = el('categories-datalist');
-    if (catList && Array.isArray(s.categories)) {
-      catList.innerHTML = s.categories.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+    const natHint = el('p-national-id-hint');
+    if (natHint) {
+      const n = getNationalIdLength();
+      natHint.textContent = `(${n === 2 ? 'خانتان' : formatIdLengthLabel(n)})`;
     }
+
+    refreshCategoriesDatalist();
 
     if (applyDefaultPageSize && [25, 50, 100].includes(Number(s.default_page_size))) {
       const size = Number(s.default_page_size);
@@ -59,12 +287,15 @@
     el('s-default-page-size').value = String(s.default_page_size || 25);
     el('s-divisions').value = Array.isArray(s.divisions) ? s.divisions.join('\n') : '';
     el('s-categories').value = Array.isArray(s.categories) ? s.categories.join('\n') : '';
+    if (el('s-season-start')) el('s-season-start').value = s.season_start_date || '';
+    if (el('s-national-id-length')) el('s-national-id-length').value = String(getNationalIdLength());
+    renderAgeCategoriesRows(getActiveAgeCategories());
   }
 
   async function loadAppSettings(applyDefaultPageSize = false) {
     const { data, error } = await db
       .from('app_settings')
-      .select('id, system_name, roster_org_title, signature_right, signature_left, default_page_size, divisions, categories, updated_at')
+      .select('id, system_name, roster_org_title, signature_right, signature_left, default_page_size, divisions, categories, season_start_date, national_id_length, age_categories, updated_at')
       .eq('id', 1)
       .maybeSingle();
 
@@ -85,6 +316,19 @@
     e.preventDefault();
     if (!isAdmin()) return;
 
+    const rawIdLen = Number(el('s-national-id-length').value);
+    if (!Number.isInteger(rawIdLen) || rawIdLen < 1 || rawIdLen > 30) {
+      showToast('طول رقم الهوية يجب أن يكون رقماً صحيحاً بين 1 و30.', 'warning');
+      el('s-national-id-length').focus();
+      return;
+    }
+
+    const ageCheck = validateAgeCategories(readAgeCategoriesFromDom());
+    if (ageCheck.error) {
+      showToast(ageCheck.error, 'warning');
+      return;
+    }
+
     const payload = {
       id: 1,
       system_name: el('s-system-name').value.trim() || 'نظام شؤون اللاعبين',
@@ -94,6 +338,9 @@
       default_page_size: Number(el('s-default-page-size').value) || 25,
       divisions: parseList(el('s-divisions').value),
       categories: parseList(el('s-categories').value),
+      season_start_date: el('s-season-start').value || null,
+      national_id_length: rawIdLen,
+      age_categories: ageCheck.value,
       updated_by: state.session ? state.session.user.id : null
     };
 
@@ -102,7 +349,7 @@
     try {
       const { error } = await db.from('app_settings').upsert(payload, { onConflict: 'id' });
       if (error) throw error;
-      showToast('تم حفظ إعدادات النظام وتطبيقها بنجاح', 'success');
+      showToast('تم حفظ إعدادات النظام والموسم وتطبيقها بنجاح', 'success');
       await loadAppSettings(true);
       await app.loadClubs();
     } catch (err) {
@@ -244,7 +491,7 @@
     try {
       const all = [];
       let offset = 0;
-      const batch = app.EXPORT_BATCH_SIZE || 500;
+      const batch = EXPORT_BATCH_SIZE || 500;
       while (true) {
         const { data, error } = await db
           .from('audit_logs')
@@ -289,6 +536,35 @@
   function bindAdminEvents() {
     const form = el('settings-form');
     if (form) form.addEventListener('submit', saveAppSettings);
+
+    const addAgeBtn = el('btn-add-age-cat');
+    if (addAgeBtn) {
+      addAgeBtn.addEventListener('click', () => {
+        const rows = readAgeCategoriesFromDom();
+        rows.push({ name: '', from_year: '', to_year: '' });
+        renderAgeCategoriesRows(rows);
+        const inputs = el('age-categories-tbody').querySelectorAll('.age-cat-name');
+        if (inputs.length) inputs[inputs.length - 1].focus();
+      });
+    }
+
+    const ageTbody = el('age-categories-tbody');
+    if (ageTbody) {
+      ageTbody.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action="remove-age-cat"]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.idx);
+        const rows = readAgeCategoriesFromDom();
+        rows.splice(idx, 1);
+        renderAgeCategoriesRows(rows);
+      });
+    }
+
+    const shiftBtn = el('btn-shift-season-years');
+    if (shiftBtn) shiftBtn.addEventListener('click', shiftSeasonYears);
+
+    const recalcBtn = el('btn-recalc-categories');
+    if (recalcBtn) recalcBtn.addEventListener('click', recalculateAllCategories);
 
     const refreshUsersBtn = el('btn-users-refresh');
     if (refreshUsersBtn) refreshUsersBtn.addEventListener('click', loadUsers);
