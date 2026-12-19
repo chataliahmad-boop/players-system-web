@@ -339,6 +339,7 @@ input[type="email"],
 input[type="password"],
 input[type="search"],
 input[type="date"],
+input[type="number"],
 select,
 textarea {
   width: 100%;
@@ -768,6 +769,11 @@ textarea:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+#age-categories-tbody input {
+  padding: 6px 10px;
+  font-size: 0.88rem;
 }
 
 /* استجابة للشاشات الصغيرة */
