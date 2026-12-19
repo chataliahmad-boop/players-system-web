@@ -358,6 +358,7 @@
     if (tabName === 'players') loadPlayers();
     else if (tabName === 'movements') loadMovements();
     else if (tabName === 'clubs') renderClubs();
+    else if (tabName === 'stats') loadDetailedStats();
     else if (tabName === 'audit') loadAuditLogs();
     else if (tabName === 'settings' && window.ADMIN_PANEL) window.ADMIN_PANEL.loadSettingsTab();
   }
@@ -594,6 +595,7 @@
       }
       if (state.activeTab === 'players') await loadPlayers();
       if (state.activeTab === 'movements') await loadMovements();
+      if (state.activeTab === 'stats') await loadDetailedStats();
       if (state.activeTab === 'audit' && isAdmin()) await loadAuditLogs();
     }, 450);
   }
@@ -850,7 +852,7 @@
           <tr>
             <td>${from + idx + 1}</td>
             <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
-            <td><strong>${escapeHtml(p.full_name)}</strong></td>
+            <td><button type="button" class="player-link-btn" data-action="view-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
             <td dir="ltr">${escapeHtml(p.national_id)}</td>
             <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
             <td>${escapeHtml(p.registered_category || '-')}</td>
@@ -1845,6 +1847,141 @@
     }
   }
 
+  // --- بطاقة تفاصيل اللاعب ---
+  async function openPlayerDetailModal(playerId) {
+    const p = state.playersRows.get(Number(playerId));
+    if (!p) return;
+
+    el('player-detail-title').textContent = `بطاقة اللاعب: ${p.full_name}`;
+    const fields = [
+      ['الاسم الكامل', p.full_name],
+      ['رقم الهوية', p.national_id],
+      ['كود اللاعب', p.player_code || '-'],
+      ['تاريخ الميلاد', p.birth_date || '-'],
+      ['الفئة', p.registered_category || '-'],
+      ['الدرجة', p.division || '-'],
+      ['النادي الحالي', clubName(p.current_club_id)],
+      ['النادي السابق', clubName(p.previous_club_id)],
+      ['ملاحظات', p.notes || '-']
+    ];
+
+    el('pd-info-grid').innerHTML = fields
+      .map(([label, val]) => `
+        <div class="detail-item">
+          <span>${escapeHtml(label)}</span>
+          <strong>${escapeHtml(val)}</strong>
+        </div>
+      `)
+      .join('');
+
+    const tbody = el('pd-movements-tbody');
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">جاري تحميل الحركات...</td></tr>';
+    openModal('player-detail-modal');
+
+    const { data, error } = await db
+      .from('movements')
+      .select('movement_date, movement_type, from_club_id, to_club_id, status, notes')
+      .or(`player_id.eq.${p.id},national_id.eq.${sanitizeFilter(p.national_id)}`)
+      .order('movement_date', { ascending: false })
+      .order('id', { ascending: false });
+
+    if (error) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">تعذّر تحميل سجل الحركات</td></tr>';
+      return;
+    }
+
+    if (!data || !data.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">لا توجد حركات أو انتقالات مسجّلة لهذا اللاعب</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data
+      .map((m) => `
+        <tr>
+          <td dir="ltr">${escapeHtml(m.movement_date)}</td>
+          <td>${escapeHtml(m.movement_type)}</td>
+          <td>${escapeHtml(clubName(m.from_club_id))}</td>
+          <td>${escapeHtml(clubName(m.to_club_id))}</td>
+          <td>${statusBadge(m.status)}</td>
+          <td>${escapeHtml(m.notes || '-')}</td>
+        </tr>
+      `)
+      .join('');
+  }
+
+  // --- الإحصائيات التفصيلية ---
+  function renderStatBars(containerId, entries, total) {
+    const box = el(containerId);
+    if (!box) return;
+    if (!entries.length) {
+      box.innerHTML = '<div class="muted">لا توجد بيانات</div>';
+      return;
+    }
+    const maxVal = Math.max(...entries.map(([, count]) => count), 1);
+    box.innerHTML = entries
+      .map(([label, count]) => {
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const width = Math.max(4, Math.round((count / maxVal) * 100));
+        return `
+          <div class="stat-bar-row">
+            <div class="stat-bar-head">
+              <span>${escapeHtml(label)}</span>
+              <span>${count} (${pct}%)</span>
+            </div>
+            <div class="stat-bar-track">
+              <div class="stat-bar-fill" style="width:${width}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  async function loadDetailedStats() {
+    if (el('stats-meta')) el('stats-meta').textContent = 'جاري حساب الإحصائيات...';
+    try {
+      const all = [];
+      let offset = 0;
+      while (true) {
+        const { data, error } = await db
+          .from('players')
+          .select('registered_category, division, current_club_id')
+          .range(offset, offset + EXPORT_BATCH_SIZE - 1);
+        if (error) throw error;
+        if (!data || !data.length) break;
+        all.push(...data);
+        if (data.length < EXPORT_BATCH_SIZE) break;
+        offset += EXPORT_BATCH_SIZE;
+      }
+
+      const byCategory = new Map();
+      const byDivision = new Map();
+      const byClub = new Map();
+
+      all.forEach((p) => {
+        const cat = (p.registered_category || '').trim() || 'غير محدد';
+        const div = (p.division || '').trim() || 'غير محدد';
+        const club = p.current_club_id ? clubName(p.current_club_id) : 'بدون نادٍ (حر)';
+
+        byCategory.set(cat, (byCategory.get(cat) || 0) + 1);
+        byDivision.set(div, (byDivision.get(div) || 0) + 1);
+        byClub.set(club, (byClub.get(club) || 0) + 1);
+      });
+
+      const sortDesc = (map) => Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+
+      renderStatBars('stats-by-category', sortDesc(byCategory), all.length);
+      renderStatBars('stats-by-division', sortDesc(byDivision), all.length);
+      renderStatBars('stats-by-club', sortDesc(byClub), all.length);
+
+      if (el('stats-meta')) {
+        el('stats-meta').textContent = `إجمالي السجلات المحسوبة: ${all.length} لاعب — آخر تحديث: ${formatDateTime(new Date().toISOString())}`;
+      }
+    } catch (err) {
+      showToast(formatDbError(err, 'تعذّر تحميل الإحصائيات'), 'error');
+    }
+  }
+
   // --- الملف الشخصي ---
   function openProfileModal() {
     if (!state.session || !state.profile) return;
@@ -2188,6 +2325,11 @@
       el('btn-import-confirm').addEventListener('click', runCsvImport);
     }
 
+    // أحداث الإحصائيات التفصيلية
+    if (el('btn-stats-refresh')) {
+      el('btn-stats-refresh').addEventListener('click', loadDetailedStats);
+    }
+
     // التبويبات
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -2275,7 +2417,9 @@
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       const id = Number(btn.dataset.id);
-      if (btn.dataset.action === 'edit-player') {
+      if (btn.dataset.action === 'view-player') {
+        openPlayerDetailModal(id);
+      } else if (btn.dataset.action === 'edit-player') {
         const p = state.playersRows.get(id);
         if (p) openPlayerModal(p);
       } else if (btn.dataset.action === 'delete-player') {

@@ -858,6 +858,105 @@ textarea[readonly]:focus {
   font-size: 0.88rem;
 }
 
+/* زر اسم اللاعب القابل للنقر */
+.player-link-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: right;
+}
+
+.player-link-btn:hover {
+  text-decoration: underline;
+  color: var(--primary-hover);
+}
+
+/* بطاقة تفاصيل اللاعب */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.detail-item {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail-item span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.detail-item strong {
+  font-size: 0.94rem;
+}
+
+/* لوحة الإحصائيات التفصيلية */
+.stats-panels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.stats-box {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  background: var(--surface-alt);
+}
+
+.stats-box-wide {
+  grid-column: span 2;
+}
+
+.stats-box h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.stats-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stat-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.stat-bar-track {
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.stat-bar-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
 /* استجابة للشاشات المتوسطة */
 @media (max-width: 1180px) {
   #tab-players .filters-grid,
@@ -885,12 +984,15 @@ textarea[readonly]:focus {
   #tab-clubs .filters-grid,
   #tab-audit .filters-grid,
   .form-grid,
-  .json-compare {
+  .json-compare,
+  .detail-grid,
+  .stats-panels-grid {
     grid-template-columns: 1fr;
   }
 
   #roster-search,
-  .field-span-2 {
+  .field-span-2,
+  .stats-box-wide {
     grid-column: span 1;
   }
 

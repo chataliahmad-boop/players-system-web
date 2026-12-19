@@ -168,6 +168,7 @@
         <button type="button" class="tab-btn" data-tab="movements">الحركات والانتقالات</button>
         <button type="button" class="tab-btn" data-tab="clubs">الأندية</button>
         <button type="button" class="tab-btn" data-tab="roster">كشف نادي للطباعة</button>
+        <button type="button" class="tab-btn" data-tab="stats">الإحصائيات</button>
         <button type="button" class="tab-btn hidden" id="tab-btn-audit" data-tab="audit">سجل التعديلات</button>
         <button type="button" class="tab-btn hidden" id="tab-btn-settings" data-tab="settings">إعدادات النظام</button>
       </nav>
@@ -392,6 +393,33 @@
           <div class="print-only print-signatures">
             <div><span id="sig-right-label">توقيع أمين السر</span>: _______________________</div>
             <div><span id="sig-left-label">الاعتماد والختم</span>: _______________________</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- تبويب الإحصائيات التفصيلية -->
+      <section id="tab-stats" class="tab-panel card no-print">
+        <div class="panel-header">
+          <h2>الإحصائيات التفصيلية</h2>
+          <button id="btn-stats-refresh" type="button" class="btn btn-outline">تحديث الإحصائيات</button>
+        </div>
+
+        <p id="stats-meta" class="muted" style="margin-top:0; margin-bottom:16px;">جاري تحميل الإحصائيات...</p>
+
+        <div class="stats-panels-grid">
+          <div class="stats-box">
+            <h3>توزيع اللاعبين حسب الفئة</h3>
+            <div id="stats-by-category" class="stats-bars"></div>
+          </div>
+
+          <div class="stats-box">
+            <h3>توزيع اللاعبين حسب الدرجة</h3>
+            <div id="stats-by-division" class="stats-bars"></div>
+          </div>
+
+          <div class="stats-box stats-box-wide">
+            <h3>توزيع اللاعبين حسب النادي</h3>
+            <div id="stats-by-club" class="stats-bars"></div>
           </div>
         </div>
       </section>
@@ -654,6 +682,41 @@
           <button id="player-save-btn" type="submit" class="btn btn-primary">حفظ اللاعب</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- نافذة بطاقة تفاصيل اللاعب -->
+  <div id="player-detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="player-detail-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="player-detail-title">بطاقة تفاصيل اللاعب</h3>
+        <button type="button" class="icon-btn" data-close-modal="player-detail-modal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="pd-info-grid" class="detail-grid"></div>
+
+        <h4 style="margin:18px 0 10px; font-size:0.98rem;">سجل الحركات والانتقالات</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>التاريخ</th>
+                <th>نوع الحركة</th>
+                <th>من نادٍ</th>
+                <th>إلى نادٍ</th>
+                <th>الحالة</th>
+                <th>ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody id="pd-movements-tbody">
+              <tr><td colspan="6" class="empty-cell">جاري التحميل...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" data-close-modal="player-detail-modal">إغلاق</button>
+      </div>
     </div>
   </div>
 
