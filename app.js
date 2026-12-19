@@ -1644,6 +1644,77 @@
     openModal('audit-detail-modal');
   }
 
+  // --- الملف الشخصي ---
+  function openProfileModal() {
+    if (!state.session || !state.profile) return;
+    el('prof-email').value = state.session.user.email || '';
+    el('prof-role').value = ROLE_LABELS[state.profile.role] || state.profile.role;
+    el('prof-full-name').value = state.profile.full_name || '';
+    el('profile-password-form').reset();
+    openModal('profile-modal');
+  }
+
+  async function saveProfileName(e) {
+    e.preventDefault();
+    const newName = el('prof-full-name').value.trim();
+    if (newName.length < 2) {
+      showToast('الاسم الكامل يجب أن يكون حرفين على الأقل', 'error');
+      return;
+    }
+
+    const btn = el('prof-save-name-btn');
+    btn.disabled = true;
+    try {
+      const { error } = await db.rpc('update_my_profile', { p_full_name: newName });
+      if (error) throw error;
+
+      // تحديث الاسم في واجهة النظام وبيانات Auth
+      state.profile.full_name = newName;
+      el('user-name').textContent = newName;
+      if (state.profilesById.has(state.profile.id)) {
+        state.profilesById.get(state.profile.id).full_name = newName;
+      }
+      await db.auth.updateUser({ data: { full_name: newName } });
+
+      showToast('تم تحديث الاسم بنجاح', 'success');
+    } catch (err) {
+      showToast(formatDbError(err, 'تعذّر تحديث الاسم'), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function saveProfilePassword(e) {
+    e.preventDefault();
+    const newPassword = el('prof-new-password').value;
+    const confirmPass = el('prof-confirm-password').value;
+
+    if (newPassword.length < 8) {
+      showToast('كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'error');
+      return;
+    }
+    if (newPassword !== confirmPass) {
+      showToast('كلمتا المرور غير متطابقتين', 'error');
+      return;
+    }
+
+    const btn = el('prof-save-pass-btn');
+    btn.disabled = true;
+    try {
+      const { error } = await db.auth.updateUser({ password: newPassword });
+      if (error) {
+        showToast(translateAuthError(error, 'تعذّر تحديث كلمة المرور'), 'error');
+        return;
+      }
+      el('profile-password-form').reset();
+      showToast('تم تحديث كلمة المرور بنجاح', 'success');
+    } catch {
+      showToast('تعذّر الاتصال بالخادم، تحقق من الإنترنت', 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // --- ربط الأحداث ---
   function bindEvents() {
     if (cfg.SYSTEM_NAME) {
@@ -1878,6 +1949,17 @@
     el('btn-logout').addEventListener('click', async () => {
       if (db) await db.auth.signOut();
     });
+
+    // أحداث الملف الشخصي
+    if (el('btn-open-profile')) {
+      el('btn-open-profile').addEventListener('click', openProfileModal);
+    }
+    if (el('profile-info-form')) {
+      el('profile-info-form').addEventListener('submit', saveProfileName);
+    }
+    if (el('profile-password-form')) {
+      el('profile-password-form').addEventListener('submit', saveProfilePassword);
+    }
 
     // التبويبات
     document.querySelectorAll('.tab-btn').forEach((btn) => {

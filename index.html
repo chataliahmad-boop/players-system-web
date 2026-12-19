@@ -140,6 +140,7 @@
           <strong id="user-name">-</strong>
           <span id="user-role" class="role-badge">-</span>
         </div>
+        <button id="btn-open-profile" type="button" class="btn btn-outline btn-sm">الملف الشخصي</button>
         <button id="btn-logout" type="button" class="btn btn-outline btn-sm">تسجيل الخروج</button>
       </div>
     </header>
@@ -829,6 +830,55 @@
           <button id="u-save-btn" type="submit" class="btn btn-primary">حفظ</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- نافذة الملف الشخصي -->
+  <div id="profile-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="profile-modal-title">الملف الشخصي</h3>
+        <button type="button" class="icon-btn" data-close-modal="profile-modal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <!-- تعديل الاسم وبيانات الحساب -->
+        <form id="profile-info-form" class="form-stack">
+          <div class="field">
+            <label>البريد الإلكتروني</label>
+            <input id="prof-email" type="text" readonly dir="ltr" />
+          </div>
+          <div class="field">
+            <label>الدور</label>
+            <input id="prof-role" type="text" readonly />
+          </div>
+          <div class="field">
+            <label for="prof-full-name">الاسم الكامل <span class="req">*</span></label>
+            <input id="prof-full-name" type="text" required minlength="2" />
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button id="prof-save-name-btn" type="submit" class="btn btn-primary btn-sm">حفظ الاسم</button>
+          </div>
+        </form>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;" />
+
+        <!-- تغيير كلمة المرور -->
+        <form id="profile-password-form" class="form-stack">
+          <h4 style="margin:0; font-size:0.98rem;">تغيير كلمة المرور</h4>
+          <div class="field">
+            <label for="prof-new-password">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+            <input id="prof-new-password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+          </div>
+          <div class="field">
+            <label for="prof-confirm-password">تأكيد كلمة المرور الجديدة</label>
+            <input id="prof-confirm-password" type="password" required minlength="8" autocomplete="new-password" placeholder="••••••••" dir="ltr" />
+          </div>
+          <div class="modal-footer" style="margin-top:4px;">
+            <button type="button" class="btn btn-ghost" data-close-modal="profile-modal">إغلاق</button>
+            <button id="prof-save-pass-btn" type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 
