@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نظام شؤون اللاعبين</title>
+  <link id="site-favicon" rel="icon" href="./favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -549,6 +550,18 @@
               <div class="field">
                 <label for="s-categories">فئات إضافية للاقتراحات (اختياري — تُدمج مع الفئات العمرية)</label>
                 <textarea id="s-categories" rows="4" placeholder="مثال: رديف&#10;استثناء"></textarea>
+              </div>
+              <div class="field field-span-2">
+                <label for="s-logo-url">شعار النظام / أيقونة الموقع (رابط أو ملف صورة صغير)</label>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <input id="s-logo-url" type="text" dir="ltr" placeholder="https://... أو ./assets/logo.png" style="flex:1; min-width:240px;" />
+                  <input id="s-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon" style="max-width:260px;" />
+                  <button id="btn-clear-logo" type="button" class="btn btn-ghost btn-sm">إزالة الشعار</button>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
+                  <img id="s-logo-preview" src="" alt="معاينة الشعار" class="hidden" style="width:44px; height:44px; object-fit:contain; border:1px solid var(--border); border-radius:10px; background:#fff; padding:4px;" />
+                  <small class="muted">يُفضّل صورة مربعة صغيرة (حتى 250KB). إذا لم تُحدّد رابطاً، يبقى الشعار الافتراضي.</small>
+                </div>
               </div>
             </div>
 

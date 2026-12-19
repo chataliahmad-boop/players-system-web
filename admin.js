@@ -27,6 +27,7 @@
   } = app;
 
   const usersById = new Map();
+  const MAX_LOGO_DATA_URL_BYTES = 250 * 1024;
 
   function parseList(text) {
     return Array.from(
@@ -37,6 +38,59 @@
           .filter(Boolean)
       )
     );
+  }
+
+  function isSafeLogoUrl(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return false;
+    if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml|x-icon);base64,[a-z0-9+/=\s]+$/i.test(clean)) {
+      return clean.length <= MAX_LOGO_DATA_URL_BYTES * 1.4;
+    }
+    if (/^(\.\/|\/)[a-z0-9_\-./?=&%]+$/i.test(clean)) return true;
+    try {
+      const parsed = new URL(clean);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+
+  function updateLogoPreview(val) {
+    const preview = el('s-logo-preview');
+    if (!preview) return;
+    const clean = String(val || '').trim();
+    if (clean && isSafeLogoUrl(clean)) {
+      preview.src = clean;
+      preview.classList.remove('hidden');
+    } else {
+      preview.removeAttribute('src');
+      preview.classList.add('hidden');
+    }
+  }
+
+  function applyBrandingLogo(logoUrl) {
+    const clean = String(logoUrl || '').trim();
+    const valid = clean && isSafeLogoUrl(clean);
+    const favicon = el('site-favicon');
+
+    if (favicon) {
+      if (valid) {
+        favicon.setAttribute('href', clean);
+      } else if (favicon.dataset.defaultHref) {
+        favicon.setAttribute('href', favicon.dataset.defaultHref);
+      }
+    }
+
+    document.querySelectorAll('.brand-badge').forEach((badge) => {
+      if (!badge.dataset.defaultContent) {
+        badge.dataset.defaultContent = badge.innerHTML;
+      }
+      if (valid) {
+        badge.innerHTML = `<img src="${escapeHtml(clean)}" alt="شعار النظام" style="width:100%; height:100%; object-fit:contain; border-radius:inherit;" />`;
+      } else {
+        badge.innerHTML = badge.dataset.defaultContent;
+      }
+    });
   }
 
   // --- جدول الفئات العمرية ---
@@ -268,6 +322,7 @@
       natHint.textContent = `(${n === 2 ? 'خانتان' : formatIdLengthLabel(n)})`;
     }
 
+    applyBrandingLogo(s.logo_url);
     refreshCategoriesDatalist();
 
     if (applyDefaultPageSize && [25, 50, 100].includes(Number(s.default_page_size))) {
@@ -289,13 +344,18 @@
     el('s-categories').value = Array.isArray(s.categories) ? s.categories.join('\n') : '';
     if (el('s-season-start')) el('s-season-start').value = s.season_start_date || '';
     if (el('s-national-id-length')) el('s-national-id-length').value = String(getNationalIdLength());
+    if (el('s-logo-url')) {
+      el('s-logo-url').value = s.logo_url || '';
+      updateLogoPreview(s.logo_url || '');
+    }
+    if (el('s-logo-file')) el('s-logo-file').value = '';
     renderAgeCategoriesRows(getActiveAgeCategories());
   }
 
   async function loadAppSettings(applyDefaultPageSize = false) {
     const { data, error } = await db
       .from('app_settings')
-      .select('id, system_name, roster_org_title, signature_right, signature_left, default_page_size, divisions, categories, season_start_date, national_id_length, age_categories, updated_at')
+      .select('id, system_name, roster_org_title, signature_right, signature_left, default_page_size, divisions, categories, season_start_date, national_id_length, age_categories, logo_url, updated_at')
       .eq('id', 1)
       .maybeSingle();
 
@@ -329,6 +389,13 @@
       return;
     }
 
+    const logoUrl = el('s-logo-url') ? el('s-logo-url').value.trim() : '';
+    if (logoUrl && !isSafeLogoUrl(logoUrl)) {
+      showToast('رابط الشعار غير صالح أو حجم الصورة المضمّنة يتجاوز الحد المسموح (250KB).', 'warning');
+      el('s-logo-url').focus();
+      return;
+    }
+
     const payload = {
       id: 1,
       system_name: el('s-system-name').value.trim() || 'نظام شؤون اللاعبين',
@@ -341,6 +408,7 @@
       season_start_date: el('s-season-start').value || null,
       national_id_length: rawIdLen,
       age_categories: ageCheck.value,
+      logo_url: logoUrl || null,
       updated_by: state.session ? state.session.user.id : null
     };
 
@@ -349,7 +417,7 @@
     try {
       const { error } = await db.from('app_settings').upsert(payload, { onConflict: 'id' });
       if (error) throw error;
-      showToast('تم حفظ إعدادات النظام والموسم وتطبيقها بنجاح', 'success');
+      showToast('تم حفظ إعدادات النظام والشعار وتطبيقها بنجاح', 'success');
       await loadAppSettings(true);
       await app.loadClubs();
     } catch (err) {
@@ -534,6 +602,45 @@
   }
 
   function bindAdminEvents() {
+    const favicon = el('site-favicon');
+    if (favicon && !favicon.dataset.defaultHref) {
+      favicon.dataset.defaultHref = favicon.getAttribute('href') || './favicon.ico';
+    }
+
+    const logoUrlInput = el('s-logo-url');
+    if (logoUrlInput) {
+      logoUrlInput.addEventListener('input', () => updateLogoPreview(logoUrlInput.value));
+    }
+
+    const logoFileInput = el('s-logo-file');
+    if (logoFileInput) {
+      logoFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > MAX_LOGO_DATA_URL_BYTES) {
+          showToast('حجم الملف كبير؛ اختر صورة أصغر من 250KB أو ضع رابطاً مباشراً.', 'warning');
+          logoFileInput.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || '');
+          if (logoUrlInput) logoUrlInput.value = result;
+          updateLogoPreview(result);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const clearLogoBtn = el('btn-clear-logo');
+    if (clearLogoBtn) {
+      clearLogoBtn.addEventListener('click', () => {
+        if (logoUrlInput) logoUrlInput.value = '';
+        if (logoFileInput) logoFileInput.value = '';
+        updateLogoPreview('');
+      });
+    }
+
     const form = el('settings-form');
     if (form) form.addEventListener('submit', saveAppSettings);
 

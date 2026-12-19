@@ -93,7 +93,6 @@
       .replace(/'/g, '&#39;');
   }
 
-  // مطابق لدالة normalize_arabic في PostgreSQL
   function normalizeArabic(input) {
     if (!input) return '';
     const map = {
@@ -294,7 +293,6 @@
     return err.message || fallback;
   }
 
-  // حماية CSV من حقن المعادلات + دعم العربية في Excel عبر UTF-8 BOM
   function csvCell(value) {
     let str = String(value ?? '');
     if (/^[=+\-@\t\r]/.test(str)) {
@@ -331,6 +329,18 @@
     if (status === 'معتمد') return '<span class="badge badge-success">معتمد</span>';
     if (status === 'مرفوض') return '<span class="badge badge-danger">مرفوض</span>';
     return '<span class="badge badge-warning">قيد المراجعة</span>';
+  }
+
+  function resetBrandingBadgesToDefault() {
+    document.querySelectorAll('.brand-badge').forEach((badge) => {
+      if (badge.dataset.defaultContent) {
+        badge.innerHTML = badge.dataset.defaultContent;
+      }
+    });
+    const favicon = el('site-favicon');
+    if (favicon && favicon.dataset.defaultHref) {
+      favicon.setAttribute('href', favicon.dataset.defaultHref);
+    }
   }
 
   // --- تهيئة الواجهة حسب الدور ---
@@ -480,6 +490,7 @@
       state.session = null;
       state.profile = null;
       state.settings = null;
+      resetBrandingBadgesToDefault();
       const banner = state.nextAuthBanner;
       state.nextAuthBanner = null;
       if (banner) {
@@ -661,7 +672,6 @@
       if (c.division && c.division.trim()) divisions.add(c.division.trim());
     });
 
-    // قائمة الدرجات
     el('divisions-datalist').innerHTML = Array.from(divisions)
       .sort()
       .map((d) => `<option value="${escapeHtml(d)}"></option>`)
@@ -897,7 +907,6 @@
       el('p-birth-date').value = player.birth_date || '';
       el('p-category').value = player.registered_category || '';
       el('p-division').value = player.division || '';
-      // تأكد من توفر النادي الحالي في القائمة حتى لو كان معطلاً
       if (player.current_club_id && !el('p-current-club').querySelector(`option[value="${player.current_club_id}"]`)) {
         const opt = document.createElement('option');
         opt.value = player.current_club_id;
@@ -1001,7 +1010,6 @@
     btn.disabled = true;
     try {
       if (id) {
-        // منع الكتابة فوق تعديل أحدث من جهاز آخر باستخدام row_version
         const { data, error } = await db
           .from('players')
           .update(payload)
@@ -1045,7 +1053,6 @@
     await loadStats();
   }
 
-  // تصدير جميع اللاعبين على دفعات (لتجاوز حد الـ 1000 صف في الطلب الواحد)
   async function exportAllPlayersCsv() {
     showToast('جاري تجهيز ملف التصدير...', 'info');
     try {
@@ -1269,7 +1276,6 @@
         : await db.from('movements').insert(payload);
       if (res.error) throw res.error;
 
-      // تحديث نادي اللاعب ودرجته عند اختيار المزامنة التلقائية وحالة «معتمد»
       if (syncClub && movStatus === 'معتمد' && playerId && movType !== 'ترفيع') {
         const { data: latest, error: fetchErr } = await db
           .from('players')
@@ -1762,7 +1768,6 @@
       });
     }
 
-    // فحص المكررات في قاعدة البيانات على دفعات
     const candidateIds = parsed.filter((r) => r.status === 'ready').map((r) => r.payload.national_id);
     const existingIds = new Set();
     for (let i = 0; i < candidateIds.length; i += 200) {
@@ -2006,7 +2011,6 @@
       const { error } = await db.rpc('update_my_profile', { p_full_name: newName });
       if (error) throw error;
 
-      // تحديث الاسم في واجهة النظام وبيانات Auth
       state.profile.full_name = newName;
       el('user-name').textContent = newName;
       if (state.profilesById.has(state.profile.id)) {
@@ -2063,7 +2067,6 @@
 
     refreshCategoriesDatalist();
 
-    // التبديل بين نماذج المصادقة
     switchAuthMode('login', false);
     document.querySelectorAll('[data-auth-switch]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -2080,7 +2083,6 @@
       });
     });
 
-    // 1) تسجيل الدخول
     el('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
@@ -2116,7 +2118,6 @@
       }
     });
 
-    // 2) إنشاء حساب جديد
     el('signup-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
@@ -2157,7 +2158,6 @@
           setAuthMessage(translateAuthError(error, 'تعذّر إنشاء الحساب.'), '');
           return;
         }
-        // تجنب تسريب وجود الحساب إذا كان البريد مسجلاً ومفعلاً مسبقاً
         if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
           el('signup-form').reset();
           setAuthMessage(
@@ -2181,7 +2181,6 @@
       }
     });
 
-    // 3) إرسال رابط استرداد كلمة المرور
     el('forgot-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
@@ -2211,7 +2210,6 @@
       }
     });
 
-    // 4) إعادة إرسال رابط تأكيد البريد
     el('resend-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
@@ -2243,7 +2241,6 @@
       }
     });
 
-    // 5) تعيين كلمة مرور جديدة بعد فتح رابط الاسترداد
     el('reset-password-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!db) {
@@ -2288,7 +2285,6 @@
       if (db) await db.auth.signOut();
     });
 
-    // أحداث الملف الشخصي
     if (el('btn-open-profile')) {
       el('btn-open-profile').addEventListener('click', openProfileModal);
     }
@@ -2299,7 +2295,6 @@
       el('profile-password-form').addEventListener('submit', saveProfilePassword);
     }
 
-    // أحداث استيراد CSV
     if (el('btn-import-players')) {
       el('btn-import-players').addEventListener('click', openImportModal);
     }
@@ -2325,17 +2320,14 @@
       el('btn-import-confirm').addEventListener('click', runCsvImport);
     }
 
-    // أحداث الإحصائيات التفصيلية
     if (el('btn-stats-refresh')) {
       el('btn-stats-refresh').addEventListener('click', loadDetailedStats);
     }
 
-    // التبويبات
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // إغلاق النوافذ المنبثقة
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
     });
@@ -2350,7 +2342,6 @@
       }
     });
 
-    // أحداث اللاعبين
     const debouncedPlayerSearch = debounce(() => {
       state.playersPage = 1;
       loadPlayers();
@@ -2402,14 +2393,12 @@
       if (el('p-national-id').value.trim()) checkDuplicatePlayer();
     });
 
-    // تعبئة الدرجة تلقائياً عند اختيار النادي الحالي
     el('p-current-club').addEventListener('change', () => {
       const clubId = el('p-current-club').value;
       const club = clubId ? state.clubsById.get(Number(clubId)) : null;
       el('p-division').value = club && club.division ? club.division : '';
     });
 
-    // تعبئة الفئة تلقائياً عند إدخال أو تغيير تاريخ الميلاد
     el('p-birth-date').addEventListener('change', applyBirthDateCategoryAutoFill);
     el('p-birth-date').addEventListener('input', applyBirthDateCategoryAutoFill);
 
@@ -2427,7 +2416,6 @@
       }
     });
 
-    // أحداث الحركات
     const debouncedMovementSearch = debounce(() => {
       state.movementsPage = 1;
       loadMovements();
@@ -2493,7 +2481,6 @@
       }
     });
 
-    // أحداث الأندية
     el('club-search').addEventListener('input', renderClubs);
     el('btn-add-club').addEventListener('click', () => openClubModal());
     el('club-form').addEventListener('submit', saveClub);
@@ -2509,7 +2496,6 @@
       }
     });
 
-    // أحداث كشف النادي
     const debouncedRosterLoad = debounce(() => {
       if (el('roster-club-select').value) loadRoster();
     }, 350);
@@ -2537,7 +2523,6 @@
     el('btn-print-roster').addEventListener('click', () => window.print());
     el('btn-export-roster').addEventListener('click', exportRosterCsv);
 
-    // أحداث سجل التعديلات
     el('audit-table-filter').addEventListener('change', () => {
       state.auditPage = 1;
       loadAuditLogs();
@@ -2596,7 +2581,6 @@
     exportAllMovementsCsv
   };
 
-  // --- التشغيل ---
   bindEvents();
 
   if (!isConfigured) {
@@ -2606,7 +2590,6 @@
     });
   } else {
     db.auth.onAuthStateChange((event, session) => {
-      // تأجيل الاستدعاء لتجنب تعليق داخل دورة Auth نفسها
       setTimeout(() => initSession(session, event), 0);
     });
   }
