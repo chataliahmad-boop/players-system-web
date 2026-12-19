@@ -64,6 +64,7 @@
     rosterClubName: '',
     rosterIncludeClub: false,
     selectedMovementPlayer: null,
+    importReadyRows: [],
     realtimeChannel: null,
     refreshTimer: null,
     isPasswordRecovery: !initialAuthError && initialAuthType === 'recovery',
@@ -1644,6 +1645,206 @@
     openModal('audit-detail-modal');
   }
 
+  // --- استيراد CSV (للمدير فقط) ---
+  function parseCsvDate(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    const m = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(val);
+    if (m) {
+      const dd = m[1].padStart(2, '0');
+      const mm = m[2].padStart(2, '0');
+      return `${m[3]}-${mm}-${dd}`;
+    }
+    return null;
+  }
+
+  function findClubByName(name) {
+    const norm = normalizeArabic(name);
+    if (!norm) return null;
+    return state.clubs.find((c) => normalizeArabic(c.name) === norm) || null;
+  }
+
+  function openImportModal() {
+    if (!isAdmin()) return;
+    state.importReadyRows = [];
+    el('import-csv-file').value = '';
+    el('import-csv-text').value = '';
+    el('import-summary-box').classList.add('hidden');
+    el('import-preview-wrap').classList.add('hidden');
+    el('import-preview-tbody').innerHTML = '';
+    el('btn-import-confirm').disabled = true;
+    el('btn-import-confirm').textContent = 'استيراد السجلات الجديدة';
+    openModal('import-players-modal');
+  }
+
+  async function previewCsvImport() {
+    const rawText = el('import-csv-text').value.trim();
+    const summaryBox = el('import-summary-box');
+    const previewWrap = el('import-preview-wrap');
+    const tbody = el('import-preview-tbody');
+    const confirmBtn = el('btn-import-confirm');
+
+    state.importReadyRows = [];
+    confirmBtn.disabled = true;
+
+    if (!rawText) {
+      summaryBox.className = 'alert alert-warning';
+      summaryBox.textContent = 'اختر ملف CSV أو الصق البيانات أولاً.';
+      summaryBox.classList.remove('hidden');
+      previewWrap.classList.add('hidden');
+      return;
+    }
+
+    const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      summaryBox.className = 'alert alert-warning';
+      summaryBox.textContent = 'يجب أن يحتوي النص على سطر العناوين وصف بيانات واحد على الأقل.';
+      summaryBox.classList.remove('hidden');
+      return;
+    }
+
+    const delimiter = lines[0].includes(';') ? ';' : ',';
+    const expectedLen = getNationalIdLength();
+    const startIdx = lines[0].toLowerCase().includes('national_id') ? 1 : 0;
+    const parsed = [];
+    const seenInBatch = new Set();
+
+    for (let i = startIdx; i < lines.length; i++) {
+      const cols = lines[i].split(delimiter).map((c) => c.replace(/^"|"$/g, '').trim());
+      if (cols.length < 2) continue;
+
+      const national_id = cols[0] || '';
+      const full_name = cols[1] || '';
+      const birth_date = parseCsvDate(cols[2]);
+      const currClubName = cols[3] || '';
+      const prevClubName = cols[4] || '';
+      const division = cols[5] || null;
+      const registered_category = cols[6] || (birth_date ? (findCategoryByBirthDate(birth_date)?.name || null) : null);
+
+      const currClub = findClubByName(currClubName);
+      const prevClub = findClubByName(prevClubName);
+
+      let status = 'ready';
+      let note = '';
+
+      if (!national_id || !full_name) {
+        status = 'error';
+        note = 'رقم الهوية أو الاسم فارغ';
+      } else if (national_id.length !== expectedLen) {
+        status = 'error';
+        note = `طول الهوية (${national_id.length}) لا يطابق ${expectedLen}`;
+      } else if (seenInBatch.has(national_id)) {
+        status = 'duplicate';
+        note = 'مكرر داخل نفس الملف';
+      } else {
+        seenInBatch.add(national_id);
+        if (currClubName && !currClub) {
+          note = `تنبيه: النادي «${currClubName}» غير موجود في الأندية`;
+        }
+      }
+
+      parsed.push({
+        status,
+        note,
+        clubDisplay: currClub ? currClub.name : (currClubName || '-'),
+        payload: {
+          national_id,
+          full_name,
+          birth_date,
+          registered_category,
+          division,
+          current_club_id: currClub ? currClub.id : null,
+          previous_club_id: prevClub ? prevClub.id : null
+        }
+      });
+    }
+
+    // فحص المكررات في قاعدة البيانات على دفعات
+    const candidateIds = parsed.filter((r) => r.status === 'ready').map((r) => r.payload.national_id);
+    const existingIds = new Set();
+    for (let i = 0; i < candidateIds.length; i += 200) {
+      const chunk = candidateIds.slice(i, i + 200);
+      const { data, error } = await db.from('players').select('national_id').in('national_id', chunk);
+      if (error) {
+        showToast(formatDbError(error, 'تعذّر فحص المكررات'), 'error');
+        return;
+      }
+      (data || []).forEach((row) => existingIds.add(row.national_id));
+    }
+
+    let readyCount = 0;
+    let dupCount = 0;
+    let errCount = 0;
+
+    parsed.forEach((r) => {
+      if (r.status === 'ready' && existingIds.has(r.payload.national_id)) {
+        r.status = 'duplicate';
+        r.note = 'مسجّل مسبقاً في النظام';
+      }
+      if (r.status === 'ready') {
+        readyCount++;
+        state.importReadyRows.push(r.payload);
+      } else if (r.status === 'duplicate') {
+        dupCount++;
+      } else {
+        errCount++;
+      }
+    });
+
+    summaryBox.className = `alert ${readyCount > 0 ? 'alert-success' : 'alert-warning'}`;
+    summaryBox.textContent = `إجمالي الصفوف: ${parsed.length} • جاهز للاستيراد: ${readyCount} • مكرر (سيُتجاهل): ${dupCount} • أخطاء: ${errCount}`;
+    summaryBox.classList.remove('hidden');
+
+    tbody.innerHTML = parsed.slice(0, 150).map((r) => {
+      const badge =
+        r.status === 'ready'
+          ? '<span class="badge badge-success">جديد</span>'
+          : r.status === 'duplicate'
+          ? '<span class="badge badge-warning">مكرر</span>'
+          : '<span class="badge badge-danger">خطأ</span>';
+      return `
+        <tr>
+          <td>${badge}</td>
+          <td dir="ltr">${escapeHtml(r.payload.national_id)}</td>
+          <td>${escapeHtml(r.payload.full_name)}</td>
+          <td dir="ltr">${escapeHtml(r.payload.birth_date || '-')}</td>
+          <td>${escapeHtml(r.clubDisplay)}</td>
+          <td>${escapeHtml(r.note || '-')}</td>
+        </tr>
+      `;
+    }).join('');
+
+    previewWrap.classList.remove('hidden');
+    confirmBtn.disabled = readyCount === 0;
+    confirmBtn.textContent = `استيراد ${readyCount} سجل جديد`;
+  }
+
+  async function runCsvImport() {
+    if (!isAdmin() || !state.importReadyRows.length) return;
+    const btn = el('btn-import-confirm');
+    btn.disabled = true;
+    btn.textContent = 'جاري الاستيراد...';
+    try {
+      const rows = state.importReadyRows;
+      let inserted = 0;
+      for (let i = 0; i < rows.length; i += 100) {
+        const chunk = rows.slice(i, i + 100);
+        const { error } = await db.from('players').insert(chunk);
+        if (error) throw error;
+        inserted += chunk.length;
+      }
+      showToast(`تم استيراد ${inserted} لاعباً بنجاح`, 'success');
+      closeModal('import-players-modal');
+      await loadPlayers();
+      await loadStats();
+    } catch (err) {
+      showToast(formatDbError(err, 'فشل الاستيراد'), 'error');
+      btn.disabled = false;
+      btn.textContent = `استيراد ${state.importReadyRows.length} سجل جديد`;
+    }
+  }
+
   // --- الملف الشخصي ---
   function openProfileModal() {
     if (!state.session || !state.profile) return;
@@ -1959,6 +2160,32 @@
     }
     if (el('profile-password-form')) {
       el('profile-password-form').addEventListener('submit', saveProfilePassword);
+    }
+
+    // أحداث استيراد CSV
+    if (el('btn-import-players')) {
+      el('btn-import-players').addEventListener('click', openImportModal);
+    }
+    if (el('import-csv-file')) {
+      el('import-csv-file').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          el('import-csv-text').value = String(reader.result || '');
+          previewCsvImport();
+        };
+        reader.readAsText(file, 'UTF-8');
+      });
+    }
+    if (el('btn-import-preview')) {
+      el('btn-import-preview').addEventListener('click', previewCsvImport);
+    }
+    if (el('btn-import-clear')) {
+      el('btn-import-clear').addEventListener('click', openImportModal);
+    }
+    if (el('btn-import-confirm')) {
+      el('btn-import-confirm').addEventListener('click', runCsvImport);
     }
 
     // التبويبات

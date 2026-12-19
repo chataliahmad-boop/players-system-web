@@ -403,6 +403,7 @@ input[type="password"],
 input[type="search"],
 input[type="date"],
 input[type="number"],
+input[type="file"],
 select,
 textarea {
   width: 100%;
@@ -415,6 +416,11 @@ textarea {
   color: var(--text);
   outline: none;
   transition: border-color 0.15s ease;
+}
+
+input[type="file"] {
+  padding: 7px 10px;
+  cursor: pointer;
 }
 
 input:focus,

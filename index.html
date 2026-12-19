@@ -182,6 +182,7 @@
           <h2>سجل اللاعبين</h2>
           <div class="actions-group">
             <button id="btn-add-player" type="button" class="btn btn-primary editor-only">+ إضافة لاعب</button>
+            <button id="btn-import-players" type="button" class="btn btn-outline admin-only">استيراد CSV</button>
             <button id="btn-export-players" type="button" class="btn btn-outline">تصدير الكل CSV</button>
           </div>
         </div>
@@ -457,8 +458,7 @@
             <button id="btn-users-refresh" type="button" class="btn btn-outline btn-sm">تحديث القائمة</button>
           </div>
           <div class="alert alert-warning" style="margin-top:0; margin-bottom:12px;">
-            لإضافة بريد إلكتروني وكلمة مرور لمستخدم جديد، أنشئه أولاً من لوحة Supabase:
-            <strong>Authentication ← Users ← Add user</strong>، ثم اضغط «تحديث القائمة» هنا لتفعيله وتحديد دوره بدون أي أوامر SQL.
+            عندما ينشئ مستخدم جديد حساباً ويوثّق بريده (أو عند إضافته من لوحة Supabase)، اضغط <strong>«تحديث القائمة»</strong> هنا لتفعيله وتحديد دوره بدون أي أوامر SQL.
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -878,6 +878,53 @@
             <button id="prof-save-pass-btn" type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة استيراد لاعبين من CSV (للمدير فقط) -->
+  <div id="import-players-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="import-modal-title">استيراد لاعبين من ملف CSV</h3>
+        <button type="button" class="icon-btn" data-close-modal="import-players-modal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-stack">
+          <div class="field">
+            <label for="import-csv-file">اختر ملف CSV (أو الصق النص في المربع أدناه)</label>
+            <input id="import-csv-file" type="file" accept=".csv,.txt" />
+          </div>
+          <div class="field">
+            <label for="import-csv-text">أو الصق بيانات CSV مباشرةً (بفاصلة <code>;</code> أو <code>,</code>)</label>
+            <textarea id="import-csv-text" rows="5" dir="ltr" placeholder="national_id;full_name;birth_date;current_club;previous_club;division;registered_category"></textarea>
+            <small class="muted">يدعم التواريخ بصيغة <code>DD/MM/YYYY</code> أو <code>YYYY-MM-DD</code>، ويتجاهل المكررات تلقائياً حسب رقم الهوية.</small>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-import-preview" type="button" class="btn btn-secondary">فحص ومعاينة البيانات</button>
+            <button id="btn-import-clear" type="button" class="btn btn-ghost">مسح</button>
+          </div>
+          <div id="import-summary-box" class="alert hidden"></div>
+          <div id="import-preview-wrap" class="table-wrap hidden" style="max-height:260px; overflow-y:auto;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>الحالة</th>
+                  <th>رقم الهوية</th>
+                  <th>الاسم الكامل</th>
+                  <th>تاريخ الميلاد</th>
+                  <th>النادي</th>
+                  <th>ملاحظة</th>
+                </tr>
+              </thead>
+              <tbody id="import-preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="import-players-modal">إغلاق</button>
+          <button id="btn-import-confirm" type="button" class="btn btn-primary" disabled>استيراد السجلات الجديدة</button>
+        </div>
       </div>
     </div>
   </div>
