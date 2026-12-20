@@ -337,6 +337,10 @@
         badge.innerHTML = badge.dataset.defaultContent;
       }
     });
+    document.querySelectorAll('.letterhead-logo-img').forEach((img) => {
+      img.removeAttribute('src');
+      img.classList.add('hidden');
+    });
     const favicon = el('site-favicon');
     if (favicon && favicon.dataset.defaultHref) {
       favicon.setAttribute('href', favicon.dataset.defaultHref);
@@ -567,6 +571,9 @@
     await loadClubs();
     await loadStats();
     await loadPlayers();
+    if (isAdmin() && window.ADMIN_PANEL && typeof window.ADMIN_PANEL.loadAdminNotifications === 'function') {
+      window.ADMIN_PANEL.loadAdminNotifications();
+    }
     startRealtime();
   }
 
@@ -603,6 +610,9 @@
       if (table === 'app_settings' && window.ADMIN_PANEL) {
         await window.ADMIN_PANEL.loadAppSettings(false);
         await loadClubs();
+      }
+      if (isAdmin() && window.ADMIN_PANEL && typeof window.ADMIN_PANEL.loadAdminNotifications === 'function') {
+        window.ADMIN_PANEL.loadAdminNotifications();
       }
       if (state.activeTab === 'players') await loadPlayers();
       if (state.activeTab === 'movements') await loadMovements();
@@ -1241,9 +1251,78 @@
     box.classList.remove('hidden');
   }, 300);
 
+  // التراجع الآمن عن أثر حركة «معتمدة» عند حذفها أو إلغاء اعتمادها
+  async function maybeRevertPlayerClubFromMovement(mov) {
+    if (!mov || mov.status !== 'معتمد' || !mov.player_id || mov.movement_type === 'ترفيع') {
+      return;
+    }
+
+    // التأكد من عدم وجود حركة معتمدة أحدث للاعب
+    const { data: newerList, error: checkErr } = await db
+      .from('movements')
+      .select('id, movement_date')
+      .eq('player_id', mov.player_id)
+      .eq('status', 'معتمد')
+      .neq('id', mov.id)
+      .order('movement_date', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1);
+
+    if (checkErr) return;
+
+    if (newerList && newerList.length) {
+      const latestOther = newerList[0];
+      if (
+        String(latestOther.movement_date || '') > String(mov.movement_date || '') ||
+        (String(latestOther.movement_date || '') === String(mov.movement_date || '') && latestOther.id > mov.id)
+      ) {
+        showToast('توجد حركة معتمدة أحدث لهذا اللاعب؛ لم يتم تعديل ناديه الحالي تلقائياً.', 'info');
+        return;
+      }
+    }
+
+    const revertClubLabel = mov.from_club_id ? clubName(mov.from_club_id) : 'بدون نادٍ (حر)';
+    const confirmed = window.confirm(
+      `هذه الحركة كانت «معتمدة» للاعب «${mov.player_name}».\n` +
+      `هل تريد إرجاع النادي الحالي للاعب إلى «${revertClubLabel}»؟`
+    );
+    if (!confirmed) return;
+
+    const { data: latestPlayer, error: fetchErr } = await db
+      .from('players')
+      .select('id, row_version')
+      .eq('id', mov.player_id)
+      .single();
+
+    if (fetchErr || !latestPlayer) {
+      showToast('تعذّر قراءة سجل اللاعب للتراجع عن النادي.', 'warning');
+      return;
+    }
+
+    const fromClub = mov.from_club_id ? state.clubsById.get(Number(mov.from_club_id)) : null;
+    const revertPayload = {
+      current_club_id: mov.from_club_id || null,
+      ...(fromClub && fromClub.division ? { division: fromClub.division } : {})
+    };
+
+    const { data: updated, error: updErr } = await db
+      .from('players')
+      .update(revertPayload)
+      .eq('id', latestPlayer.id)
+      .eq('row_version', latestPlayer.row_version)
+      .select('id');
+
+    if (updErr || !updated || !updated.length) {
+      showToast('حدث تعارض أثناء إرجاع نادي اللاعب — يرجى التحقق منه يدوياً.', 'warning');
+    } else {
+      showToast(`تم إرجاع النادي الحالي للاعب إلى «${revertClubLabel}».`, 'success');
+    }
+  }
+
   async function saveMovement(e) {
     e.preventDefault();
     const id = el('m-id').value ? Number(el('m-id').value) : null;
+    const prevMov = id ? state.movementsRows.get(id) : null;
     const playerId = el('m-player-id').value ? Number(el('m-player-id').value) : null;
     const movType = el('m-type').value;
     const movStatus = el('m-status').value;
@@ -1314,8 +1393,17 @@
       }
 
       closeModal('movement-modal');
+
+      // إذا كانت الحركة معتمدة سابقاً وتم تغيير حالتها إلى غير معتمدة
+      if (prevMov && prevMov.status === 'معتمد' && movStatus !== 'معتمد') {
+        await maybeRevertPlayerClubFromMovement(prevMov);
+      }
+
       await loadMovements();
       await loadStats();
+      if (isAdmin() && window.ADMIN_PANEL && typeof window.ADMIN_PANEL.loadAdminNotifications === 'function') {
+        window.ADMIN_PANEL.loadAdminNotifications();
+      }
       if (state.activeTab === 'players') await loadPlayers();
     } catch (err) {
       showToast(formatDbError(err, 'تعذّر حفظ الحركة'), 'error');
@@ -1325,6 +1413,7 @@
   }
 
   async function deleteMovement(movId) {
+    const mov = state.movementsRows.get(Number(movId));
     if (!window.confirm('هل أنت متأكد من حذف هذه الحركة؟')) return;
     const { error } = await db.from('movements').delete().eq('id', Number(movId));
     if (error) {
@@ -1332,8 +1421,15 @@
       return;
     }
     showToast('تم حذف الحركة', 'success');
+    if (mov && mov.status === 'معتمد') {
+      await maybeRevertPlayerClubFromMovement(mov);
+    }
     await loadMovements();
     await loadStats();
+    if (isAdmin() && window.ADMIN_PANEL && typeof window.ADMIN_PANEL.loadAdminNotifications === 'function') {
+      window.ADMIN_PANEL.loadAdminNotifications();
+    }
+    if (state.activeTab === 'players') await loadPlayers();
   }
 
   async function exportAllMovementsCsv() {
@@ -1914,7 +2010,7 @@
       .join('');
   }
 
-  // --- الإحصائيات التفصيلية ---
+  // --- الإحصائيات التفصيلية (عبر RPC مع رجوع تلقائي إذا لم تُنشأ الدالة بعد) ---
   function renderStatBars(containerId, entries, total) {
     const box = el(containerId);
     if (!box) return;
@@ -1945,6 +2041,21 @@
   async function loadDetailedStats() {
     if (el('stats-meta')) el('stats-meta').textContent = 'جاري حساب الإحصائيات...';
     try {
+      // 1) المحاولة السريعة عبر دالة قاعدة البيانات (RPC)
+      const { data: rpcData, error: rpcErr } = await db.rpc('get_players_detailed_stats');
+      if (!rpcErr && rpcData && typeof rpcData === 'object') {
+        const total = Number(rpcData.total || 0);
+        const toEntries = (arr) => (Array.isArray(arr) ? arr.map((r) => [r.label || 'غير محدد', Number(r.count || 0)]) : []);
+        renderStatBars('stats-by-category', toEntries(rpcData.by_category), total);
+        renderStatBars('stats-by-division', toEntries(rpcData.by_division), total);
+        renderStatBars('stats-by-club', toEntries(rpcData.by_club), total);
+        if (el('stats-meta')) {
+          el('stats-meta').textContent = `إجمالي السجلات المحسوبة: ${total} لاعب — آخر تحديث: ${formatDateTime(new Date().toISOString())}`;
+        }
+        return;
+      }
+
+      // 2) الرجوع التلقائي إذا لم تُنفّذ دالة RPC في Supabase بعد
       const all = [];
       let offset = 0;
       while (true) {
@@ -2324,6 +2435,18 @@
       el('btn-stats-refresh').addEventListener('click', loadDetailedStats);
     }
 
+    // طباعة بطاقة اللاعب
+    if (el('btn-print-player-card')) {
+      el('btn-print-player-card').addEventListener('click', () => {
+        document.body.classList.add('printing-player-card');
+        window.print();
+        setTimeout(() => document.body.classList.remove('printing-player-card'), 500);
+      });
+    }
+    window.addEventListener('afterprint', () => {
+      document.body.classList.remove('printing-player-card');
+    });
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
@@ -2560,8 +2683,10 @@
     openModal,
     closeModal,
     isAdmin,
+    switchTab,
     loadClubs,
     loadPlayers,
+    loadMovements,
     loadProfilesMap,
     downloadCsv,
     todayIso,

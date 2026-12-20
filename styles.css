@@ -88,15 +88,16 @@ body {
   background: #e6f4f1;
   font-size: 1.6rem;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .brand-badge-sm {
-
   width: 40px;
   height: 40px;
   border-radius: 10px;
   font-size: 1.25rem;
 }
+
 .brand-badge img {
   width: 100%;
   height: 100%;
@@ -152,6 +153,9 @@ body {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 40;
 }
 
 .topbar-brand {
@@ -176,6 +180,112 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* إشعارات مدير النظام */
+.notif-wrap {
+  position: relative;
+}
+
+.notif-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.notif-btn:hover {
+  border-color: var(--primary);
+  background: #f0fdfa;
+}
+
+.notif-bell {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+}
+
+.notif-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 300px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+  z-index: 60;
+  overflow: hidden;
+}
+
+.notif-dropdown-head {
+  padding: 10px 14px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.88rem;
+}
+
+.notif-dropdown-body {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notif-item {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 9px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  text-align: right;
+  transition: 0.15s ease;
+}
+
+.notif-item:hover {
+  border-color: var(--primary);
+  background: #f0fdfa;
+}
+
+.notif-empty {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 14px 8px;
 }
 
 .status-pill,
@@ -239,7 +349,7 @@ body {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }
@@ -248,21 +358,67 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 20px;
+  padding: 16px 18px;
   box-shadow: var(--shadow);
   display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 1.45rem;
+  flex-shrink: 0;
+  background: #e6f4f1;
+}
+
+.stat-card-players .stat-icon {
+  background: #e6f4f1;
+}
+
+.stat-card-clubs .stat-icon {
+  background: var(--info-bg);
+}
+
+.stat-card-pending .stat-icon {
+  background: var(--warning-bg);
+}
+
+.stat-info {
+  display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
 .stat-label {
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 .stat-value {
-  font-size: 1.7rem;
+  font-size: 1.65rem;
+  line-height: 1.2;
   color: var(--primary);
+}
+
+.stat-card-clubs .stat-value {
+  color: var(--info);
+}
+
+.stat-card-pending .stat-value {
+  color: var(--warning);
 }
 
 /* التبويبات */
@@ -272,6 +428,7 @@ body {
   margin-bottom: 14px;
   overflow-x: auto;
   padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
@@ -556,6 +713,7 @@ textarea[readonly]:focus {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -982,8 +1140,46 @@ textarea[readonly]:focus {
   }
 }
 
-/* استجابة للشاشات الصغيرة */
+/* استجابة للشاشات الصغيرة والهواتف */
 @media (max-width: 900px) {
+  .topbar {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .topbar-brand h1 {
+    font-size: 1rem;
+  }
+
+  .topbar-user {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .container {
+    padding: 14px 12px;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .stat-card {
+    padding: 12px 14px;
+  }
+
+  .notif-dropdown {
+    left: auto;
+    right: 0;
+    width: min(290px, calc(100vw - 28px));
+  }
+
   .filters-grid,
   .filters-compact,
   #tab-players .filters-grid,
@@ -1006,6 +1202,12 @@ textarea[readonly]:focus {
 
   .filter-buttons .btn {
     flex: 1;
+  }
+
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    max-width: none;
   }
 }
 
@@ -1063,6 +1265,63 @@ textarea[readonly]:focus {
     font-size: 0.8rem;
   }
 
+  /* إصلاح اختفاء الحد السفلي لآخر صف في الجدول */
+  .roster-table tbody tr:last-child td,
+  #player-detail-modal .data-table tbody tr:last-child td {
+    border-bottom: 1px solid #333 !important;
+  }
+
+  /* الترويسة الرسمية للطباعة */
+  .official-letterhead {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    border-bottom: 2px solid #0f172a;
+  }
+
+  .official-letterhead .lh-ar,
+  .official-letterhead .lh-en {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.85rem;
+    line-height: 1.35;
+  }
+
+  .official-letterhead .lh-ar {
+    text-align: right;
+  }
+
+  .official-letterhead .lh-en {
+    text-align: left;
+  }
+
+  .official-letterhead .lh-logo img {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    display: block;
+  }
+
+  /* تذييل الاتحاد للطباعة */
+  .official-print-footer {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-top: 22px;
+    padding-top: 8px;
+    border-top: 1px solid #94a3b8;
+    font-size: 0.75rem;
+    color: #334155;
+    text-align: center;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   .print-signatures {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -1070,5 +1329,40 @@ textarea[readonly]:focus {
 
   .print-only {
     display: flex !important;
+  }
+
+  /* وضع طباعة بطاقة اللاعب فقط */
+  body.printing-player-card #app-screen {
+    display: none !important;
+  }
+
+  body.printing-player-card #player-detail-modal {
+    display: block !important;
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-player-card #player-detail-modal .modal-dialog {
+    max-width: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  body.printing-player-card #player-detail-modal .modal-header {
+    border-bottom: none;
+    padding: 0 0 8px;
+  }
+
+  body.printing-player-card #player-detail-modal .detail-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+
+  body.printing-player-card #player-detail-modal .data-table th,
+  body.printing-player-card #player-detail-modal .data-table td {
+    border: 1px solid #333;
+    padding: 5px 6px;
+    font-size: 0.8rem;
   }
 }

@@ -91,6 +91,71 @@
         badge.innerHTML = badge.dataset.defaultContent;
       }
     });
+
+    document.querySelectorAll('.letterhead-logo-img').forEach((img) => {
+      if (valid) {
+        img.src = clean;
+        img.classList.remove('hidden');
+      } else {
+        img.removeAttribute('src');
+        img.classList.add('hidden');
+      }
+    });
+  }
+
+  // --- إشعارات مدير النظام ---
+  function renderAdminNotifications(pendingUsers, pendingMovements) {
+    const badge = el('admin-notif-badge');
+    const usersItem = el('notif-item-users');
+    const usersCountEl = el('notif-users-count');
+    const movItem = el('notif-item-movements');
+    const movCountEl = el('notif-movements-count');
+    const emptyMsg = el('notif-empty-msg');
+
+    const total = pendingUsers + pendingMovements;
+
+    if (badge) {
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.classList.toggle('hidden', total === 0);
+    }
+
+    if (usersItem && usersCountEl) {
+      usersCountEl.textContent = String(pendingUsers);
+      usersItem.classList.toggle('hidden', pendingUsers === 0);
+    }
+
+    if (movItem && movCountEl) {
+      movCountEl.textContent = String(pendingMovements);
+      movItem.classList.toggle('hidden', pendingMovements === 0);
+    }
+
+    if (emptyMsg) {
+      emptyMsg.classList.toggle('hidden', total > 0);
+    }
+  }
+
+  async function loadAdminNotifications() {
+    if (!isAdmin()) return;
+    try {
+      const [usersRes, pendingMovRes] = await Promise.all([
+        db.rpc('admin_list_users'),
+        db.from('movements').select('id', { count: 'exact', head: true }).eq('status', 'قيد المراجعة')
+      ]);
+
+      const pendingUsers = !usersRes.error && Array.isArray(usersRes.data)
+        ? usersRes.data.filter((u) => !u.has_profile).length
+        : 0;
+      const pendingMovements = !pendingMovRes.error ? (pendingMovRes.count ?? 0) : 0;
+
+      renderAdminNotifications(pendingUsers, pendingMovements);
+    } catch (err) {
+      console.warn('loadAdminNotifications failed:', err);
+    }
+  }
+
+  function closeNotifDropdown() {
+    const dropdown = el('admin-notif-dropdown');
+    if (dropdown) dropdown.classList.add('hidden');
   }
 
   // --- جدول الفئات العمرية ---
@@ -310,11 +375,15 @@
       seasonLabel.textContent = s.season_start_date ? `تاريخ بداية الموسم: ${s.season_start_date}` : '';
     }
 
-    const sigRight = el('sig-right-label');
-    if (sigRight) sigRight.textContent = s.signature_right || 'توقيع أمين السر';
+    const sigRightText = s.signature_right || 'توقيع أمين السر';
+    const sigLeftText = s.signature_left || 'الاعتماد والختم';
 
-    const sigLeft = el('sig-left-label');
-    if (sigLeft) sigLeft.textContent = s.signature_left || 'الاعتماد والختم';
+    document.querySelectorAll('.sig-right-text').forEach((node) => {
+      node.textContent = sigRightText;
+    });
+    document.querySelectorAll('.sig-left-text').forEach((node) => {
+      node.textContent = sigLeftText;
+    });
 
     const natHint = el('p-national-id-hint');
     if (natHint) {
@@ -360,7 +429,6 @@
       .maybeSingle();
 
     if (error) {
-      // يبقي النظام يعمل بالقيم الافتراضية إذا لم يُنفّذ كود SQL الإضافي بعد
       console.warn('app_settings not ready:', error.message);
       return;
     }
@@ -529,6 +597,7 @@
       showToast(hasProfile ? 'تم تحديث بيانات وصلاحية المستخدم' : 'تم تفعيل المستخدم ومنحه الصلاحية', 'success');
       await app.loadProfilesMap();
       await loadUsers();
+      await loadAdminNotifications();
     } catch (err) {
       showToast(formatDbError(err, 'تعذّر حفظ صلاحية المستخدم'), 'error');
     } finally {
@@ -598,13 +667,56 @@
 
   async function loadSettingsTab() {
     if (!isAdmin()) return;
-    await Promise.all([loadAppSettings(false), loadUsers()]);
+    await Promise.all([loadAppSettings(false), loadUsers(), loadAdminNotifications()]);
   }
 
   function bindAdminEvents() {
     const favicon = el('site-favicon');
     if (favicon && !favicon.dataset.defaultHref) {
       favicon.dataset.defaultHref = favicon.getAttribute('href') || './favicon.ico';
+    }
+
+    // أحداث جرس إشعارات المدير
+    const notifBtn = el('btn-admin-notif');
+    const notifDropdown = el('admin-notif-dropdown');
+    if (notifBtn && notifDropdown) {
+      notifBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = notifDropdown.classList.contains('hidden');
+        notifDropdown.classList.toggle('hidden', !willOpen);
+        if (willOpen) loadAdminNotifications();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.notif-wrap')) closeNotifDropdown();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeNotifDropdown();
+      });
+    }
+
+    const notifRefreshBtn = el('btn-notif-refresh');
+    if (notifRefreshBtn) {
+      notifRefreshBtn.addEventListener('click', () => loadAdminNotifications());
+    }
+
+    const notifUsersItem = el('notif-item-users');
+    if (notifUsersItem) {
+      notifUsersItem.addEventListener('click', () => {
+        closeNotifDropdown();
+        if (typeof app.switchTab === 'function') app.switchTab('settings');
+      });
+    }
+
+    const notifMovItem = el('notif-item-movements');
+    if (notifMovItem) {
+      notifMovItem.addEventListener('click', () => {
+        closeNotifDropdown();
+        if (el('movement-status-filter')) el('movement-status-filter').value = 'قيد المراجعة';
+        state.movementsPage = 1;
+        if (typeof app.switchTab === 'function') app.switchTab('movements');
+      });
     }
 
     const logoUrlInput = el('s-logo-url');
@@ -674,7 +786,12 @@
     if (recalcBtn) recalcBtn.addEventListener('click', recalculateAllCategories);
 
     const refreshUsersBtn = el('btn-users-refresh');
-    if (refreshUsersBtn) refreshUsersBtn.addEventListener('click', loadUsers);
+    if (refreshUsersBtn) {
+      refreshUsersBtn.addEventListener('click', async () => {
+        await loadUsers();
+        await loadAdminNotifications();
+      });
+    }
 
     const usersTbody = el('users-tbody');
     if (usersTbody) {
@@ -705,6 +822,7 @@
   window.ADMIN_PANEL = {
     loadAppSettings,
     loadSettingsTab,
-    loadUsers
+    loadUsers,
+    loadAdminNotifications
   };
 })();
