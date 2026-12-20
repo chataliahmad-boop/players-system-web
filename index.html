@@ -397,61 +397,87 @@
         </div>
 
         <div id="roster-print-area" class="roster-print-area">
-          <!-- الترويسة الرسمية (تظهر عند الطباعة) -->
-          <div class="official-letterhead print-only">
-            <div class="lh-ar">
-              <strong>الاتحاد الفلسطيني لكرة القدم</strong>
-              <span>القدس - فلسطين</span>
-              <span>دائرة شؤون اللاعبين</span>
-            </div>
-            <div class="lh-logo">
-              <img class="letterhead-logo-img hidden" src="" alt="شعار الاتحاد" />
-            </div>
-            <div class="lh-en" dir="ltr">
-              <strong>Palestine Football Association</strong>
-              <span>Jerusalem - Palestine</span>
-              <span>Players' Affairs Department</span>
-            </div>
-          </div>
+          <table class="print-layout-table">
+            <thead class="print-repeat-head">
+              <tr>
+                <td>
+                  <!-- الترويسة الرسمية (ثابتة في كل صفحة عند الطباعة) -->
+                  <div class="official-letterhead print-only">
+                    <div class="lh-ar">
+                      <strong>الاتحاد الفلسطيني لكرة القدم</strong>
+                      <span>غزة - فلسطين</span>
+                      <span>دائرة شؤون اللاعبين</span>
+                    </div>
+                    <div class="lh-logo">
+                      <img class="letterhead-logo-img hidden" src="" alt="شعار الاتحاد" />
+                    </div>
+                    <div class="lh-en" dir="ltr">
+                      <strong>Palestine Football Association</strong>
+                      <span>Gaza - Palestine</span>
+                      <span>Players' Affairs Department</span>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </thead>
 
-          <div class="roster-header">
-            <p id="roster-org-title" class="roster-org-title no-print"></p>
-            <p id="roster-season-label" class="muted" style="margin:4px 0;"></p>
-            <h3 id="roster-title">اختر نادياً أو «كل الأندية» لعرض الكشف</h3>
-            <p id="roster-meta" class="muted"></p>
-          </div>
+            <tbody>
+              <tr>
+                <td>
+                  <!-- شريط تاريخ الإصدار (يظهر في الصفحة الأولى فقط) -->
+                  <div class="print-doc-meta print-only">
+                    <span>تاريخ الإصدار: <strong id="roster-print-date" dir="ltr">-</strong></span>
+                    <span>نوع الوثيقة: <strong>كشف لاعبين رسمي</strong></span>
+                  </div>
 
-          <div class="table-wrap">
-            <table class="data-table roster-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>كود اللاعب</th>
-                  <th>الاسم الكامل</th>
-                  <th>رقم الهوية</th>
-                  <th>تاريخ الميلاد</th>
-                  <th>الفئة</th>
-                  <th id="roster-club-col-header" class="hidden">النادي</th>
-                  <th>الدرجة</th>
-                  <th>ملاحظات</th>
-                </tr>
-              </thead>
-              <tbody id="roster-tbody">
-                <tr><td colspan="8" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>
-              </tbody>
-            </table>
-          </div>
+                  <div class="roster-header">
+                    <p id="roster-org-title" class="roster-org-title no-print"></p>
+                    <p id="roster-season-label" class="muted" style="margin:4px 0;"></p>
+                    <h3 id="roster-title">اختر نادياً أو «كل الأندية» لعرض الكشف</h3>
+                    <p id="roster-meta" class="muted"></p>
+                  </div>
 
-          <div class="print-only print-signatures">
-            <div><span id="sig-right-label" class="sig-right-text">توقيع أمين السر</span>: _______________________</div>
-            <div><span id="sig-left-label" class="sig-left-text">الاعتماد والختم</span>: _______________________</div>
-          </div>
+                  <div class="table-wrap">
+                    <table class="data-table roster-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>كود اللاعب</th>
+                          <th>الاسم الكامل</th>
+                          <th>رقم الهوية</th>
+                          <th>تاريخ الميلاد</th>
+                          <th>الفئة</th>
+                          <th id="roster-club-col-header" class="hidden">النادي</th>
+                          <th>الدرجة</th>
+                          <th>ملاحظات</th>
+                        </tr>
+                      </thead>
+                      <tbody id="roster-tbody">
+                        <tr><td colspan="9" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
 
-          <div class="official-print-footer print-only">
-            <span>الاتحاد الفلسطيني لكرة القدم | Palestine Football Association</span>
-            <span dir="ltr">contact@pfa.ps • www.pfa.ps • +970 2 2348491 • +970 2 2348690</span>
-            <span>القدس - فلسطين | غزة - مقابل مستشفى الشفاء - عمارة البورنو</span>
-          </div>
+                  <div class="print-only print-signatures">
+                    <div><span id="sig-right-label" class="sig-right-text">توقيع أمين السر</span>: _______________________</div>
+                    <div><span id="sig-left-label" class="sig-left-text">الاعتماد والختم</span>: _______________________</div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+
+            <tfoot class="print-repeat-foot">
+              <tr>
+                <td>
+                  <div class="official-print-footer print-only">
+                    <span>الاتحاد الفلسطيني لكرة القدم | Palestine Football Association</span>
+                    <span dir="ltr">contact@pfa.ps • www.pfa.ps • +970 2 2348491 • +970 2 2348690</span>
+                    <span>غزة - فلسطين | مقابل مستشفى الشفاء - عمارة البورنو</span>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </section>
 
@@ -758,28 +784,34 @@
   <!-- نافذة بطاقة تفاصيل اللاعب -->
   <div id="player-detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="player-detail-title">
     <div class="modal-dialog modal-lg">
+      <!-- الترويسة الرسمية لطباعة بطاقة اللاعب -->
+      <div class="official-letterhead print-only">
+        <div class="lh-ar">
+          <strong>الاتحاد الفلسطيني لكرة القدم</strong>
+          <span>غزة - فلسطين</span>
+          <span>دائرة شؤون اللاعبين</span>
+        </div>
+        <div class="lh-logo">
+          <img class="letterhead-logo-img hidden" src="" alt="شعار الاتحاد" />
+        </div>
+        <div class="lh-en" dir="ltr">
+          <strong>Palestine Football Association</strong>
+          <span>Gaza - Palestine</span>
+          <span>Players' Affairs Department</span>
+        </div>
+      </div>
+
+      <!-- شريط التاريخ ونوع الوثيقة للطباعة -->
+      <div class="print-doc-meta print-only">
+        <span>تاريخ الإصدار: <strong id="pd-print-date" dir="ltr">-</strong></span>
+        <span>نوع الوثيقة: <strong>بطاقة لاعب رسمية</strong></span>
+      </div>
+
       <div class="modal-header">
         <h3 id="player-detail-title">بطاقة تفاصيل اللاعب</h3>
         <button type="button" class="icon-btn no-print" data-close-modal="player-detail-modal" aria-label="إغلاق">×</button>
       </div>
       <div class="modal-body">
-        <!-- الترويسة الرسمية لطباعة بطاقة اللاعب -->
-        <div class="official-letterhead print-only">
-          <div class="lh-ar">
-            <strong>الاتحاد الفلسطيني لكرة القدم</strong>
-            <span>القدس - فلسطين</span>
-            <span>دائرة شؤون اللاعبين</span>
-          </div>
-          <div class="lh-logo">
-            <img class="letterhead-logo-img hidden" src="" alt="شعار الاتحاد" />
-          </div>
-          <div class="lh-en" dir="ltr">
-            <strong>Palestine Football Association</strong>
-            <span>Jerusalem - Palestine</span>
-            <span>Players' Affairs Department</span>
-          </div>
-        </div>
-
         <div id="pd-info-grid" class="detail-grid"></div>
 
         <h4 style="margin:18px 0 10px; font-size:0.98rem;">سجل الحركات والانتقالات</h4>
@@ -809,7 +841,7 @@
         <div class="official-print-footer print-only">
           <span>الاتحاد الفلسطيني لكرة القدم | Palestine Football Association</span>
           <span dir="ltr">contact@pfa.ps • www.pfa.ps • +970 2 2348491 • +970 2 2348690</span>
-          <span>القدس - فلسطين | غزة - مقابل مستشفى الشفاء - عمارة البورنو</span>
+          <span>غزة - فلسطين | مقابل مستشفى الشفاء - عمارة البورنو</span>
         </div>
       </div>
       <div class="modal-footer no-print">

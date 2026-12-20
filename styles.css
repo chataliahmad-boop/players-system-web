@@ -756,6 +756,19 @@ textarea[readonly]:focus {
   white-space: nowrap;
 }
 
+/* جدول التخطيط المتكرر للطباعة */
+.print-layout-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.print-layout-table > thead > tr > td,
+.print-layout-table > tbody > tr > td,
+.print-layout-table > tfoot > tr > td {
+  padding: 0;
+  border: none;
+}
+
 /* الترقيم */
 .pagination-bar {
   display: flex;
@@ -1213,8 +1226,17 @@ textarea[readonly]:focus {
 
 /* تنسيق الطباعة */
 @media print {
+  @page {
+    size: A4;
+    margin: 16mm 10mm 14mm 10mm;
+  }
+
   body {
-    background: #fff;
+    background: #fff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print,
@@ -1233,20 +1255,123 @@ textarea[readonly]:focus {
   }
 
   .container {
-    max-width: none;
-    padding: 0;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   #tab-roster {
     display: block !important;
-    border: none;
-    box-shadow: none;
-    padding: 0;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* جدول التخطيط للكشف: ترويسة وتذييل بدون position: fixed */
+  .print-layout-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print-layout-table thead.print-repeat-head {
+    display: table-header-group;
+  }
+
+  .print-layout-table tfoot.print-repeat-foot {
+    display: table-footer-group;
+  }
+
+  .print-layout-table > thead > tr > td,
+  .print-layout-table > tbody > tr > td,
+  .print-layout-table > tfoot > tr > td {
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  /* الترويسة الرسمية */
+  .official-letterhead {
+    position: static !important;
+    height: auto !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 0 8px 0 !important;
+    margin-bottom: 10px;
+    border-bottom: 2px solid #0f172a;
+    background: #fff;
+  }
+
+  .official-letterhead .lh-ar,
+  .official-letterhead .lh-en {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 0.82rem;
+    line-height: 1.3;
+  }
+
+  .official-letterhead .lh-ar strong,
+  .official-letterhead .lh-en strong {
+    font-size: 0.94rem;
+    color: #0f172a;
+  }
+
+  .official-letterhead .lh-ar {
+    text-align: right;
+  }
+
+  .official-letterhead .lh-en {
+    text-align: left;
+  }
+
+  .official-letterhead .lh-logo {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .official-letterhead .lh-logo img {
+    width: 74px;
+    height: 74px;
+    object-fit: contain;
+    display: block;
+  }
+
+  /* شريط تاريخ الإصدار */
+  .print-doc-meta {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    color: #334155;
+    padding: 5px 10px;
+    margin-bottom: 8px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .roster-header {
+    margin-bottom: 10px;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .table-wrap {
-    border: none;
-    overflow: visible;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  .roster-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    direction: rtl;
   }
 
   .roster-table thead {
@@ -1261,8 +1386,47 @@ textarea[readonly]:focus {
   .roster-table th,
   .roster-table td {
     border: 1px solid #333;
-    padding: 5px 6px;
-    font-size: 0.8rem;
+    padding: 4px 5px;
+    font-size: 0.75rem;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  /* أعمدة مرتبة حتى لا ينضغط عمود # */
+  .roster-table th:nth-child(1),
+  .roster-table td:nth-child(1) {
+    width: 38px;
+    text-align: center;
+  }
+
+  .roster-table th:nth-child(2),
+  .roster-table td:nth-child(2) {
+    width: 72px;
+    text-align: center;
+  }
+
+  .roster-table th:nth-child(4),
+  .roster-table td:nth-child(4) {
+    width: 95px;
+    text-align: center;
+  }
+
+  .roster-table th:nth-child(5),
+  .roster-table td:nth-child(5) {
+    width: 86px;
+    text-align: center;
+  }
+
+  .roster-table th:nth-child(6),
+  .roster-table td:nth-child(6) {
+    width: 68px;
+    text-align: center;
+  }
+
+  .roster-table th:nth-last-child(2),
+  .roster-table td:nth-last-child(2) {
+    width: 68px;
+    text-align: center;
   }
 
   /* إصلاح اختفاء الحد السفلي لآخر صف في الجدول */
@@ -1271,60 +1435,40 @@ textarea[readonly]:focus {
     border-bottom: 1px solid #333 !important;
   }
 
-  /* الترويسة الرسمية للطباعة */
-  .official-letterhead {
+  .print-signatures {
+    margin-top: 14px;
     display: flex !important;
-    align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 10px;
-    margin-bottom: 14px;
-    border-bottom: 2px solid #0f172a;
+    font-weight: 700;
+    font-size: 0.86rem;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
-  .official-letterhead .lh-ar,
-  .official-letterhead .lh-en {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    font-size: 0.85rem;
-    line-height: 1.35;
-  }
-
-  .official-letterhead .lh-ar {
-    text-align: right;
-  }
-
-  .official-letterhead .lh-en {
-    text-align: left;
-  }
-
-  .official-letterhead .lh-logo img {
-    width: 64px;
-    height: 64px;
-    object-fit: contain;
-    display: block;
-  }
-
-  /* تذييل الاتحاد للطباعة */
+  /* التذييل الرسمي */
   .official-print-footer {
+    position: static !important;
+    height: auto !important;
     display: flex !important;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 2px;
-    margin-top: 22px;
-    padding-top: 8px;
-    border-top: 1px solid #94a3b8;
-    font-size: 0.75rem;
-    color: #334155;
+    margin-top: 12px !important;
+    padding: 8px 12px !important;
+    background: #f8fafc;
+    border-top: 1.5px solid #0f172a;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    color: #1e293b;
     text-align: center;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  .print-signatures {
-    break-inside: avoid;
-    page-break-inside: avoid;
+  .official-print-footer span:first-child {
+    font-weight: 700;
+    color: #0f172a;
   }
 
   .print-only {
@@ -1348,11 +1492,23 @@ textarea[readonly]:focus {
     max-height: none !important;
     box-shadow: none !important;
     overflow: visible !important;
+    padding-top: 0 !important;
   }
 
   body.printing-player-card #player-detail-modal .modal-header {
     border-bottom: none;
-    padding: 0 0 8px;
+    justify-content: center;
+    text-align: center;
+    padding: 4px 0 10px;
+  }
+
+  body.printing-player-card #player-detail-modal .modal-header h3 {
+    font-size: 1.15rem;
+    color: #0f172a;
+  }
+
+  body.printing-player-card #player-detail-modal .modal-body {
+    padding: 0;
   }
 
   body.printing-player-card #player-detail-modal .detail-grid {
@@ -1363,6 +1519,6 @@ textarea[readonly]:focus {
   body.printing-player-card #player-detail-modal .data-table td {
     border: 1px solid #333;
     padding: 5px 6px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
   }
 }

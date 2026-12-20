@@ -1257,7 +1257,6 @@
       return;
     }
 
-    // التأكد من عدم وجود حركة معتمدة أحدث للاعب
     const { data: newerList, error: checkErr } = await db
       .from('movements')
       .select('id, movement_date')
@@ -1394,7 +1393,6 @@
 
       closeModal('movement-modal');
 
-      // إذا كانت الحركة معتمدة سابقاً وتم تغيير حالتها إلى غير معتمدة
       if (prevMov && prevMov.status === 'معتمد' && movStatus !== 'معتمد') {
         await maybeRevertPlayerClubFromMovement(prevMov);
       }
@@ -1499,6 +1497,7 @@
     state.rosterClubName = '';
     state.rosterIncludeClub = false;
     if (el('roster-club-col-header')) el('roster-club-col-header').classList.add('hidden');
+    if (el('roster-print-date')) el('roster-print-date').textContent = '-';
     el('roster-title').textContent = 'اختر نادياً أو «كل الأندية» لعرض الكشف';
     el('roster-meta').textContent = '';
     el('roster-tbody').innerHTML = '<tr><td colspan="8" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>';
@@ -1609,7 +1608,10 @@
         el('roster-season-label').textContent = seasonStart ? `تاريخ بداية الموسم: ${seasonStart}` : '';
       }
 
-      const metaParts = [`تاريخ الإصدار: ${todayIso()}`, `العدد الإجمالي: ${all.length} لاعب`];
+      const issueDate = todayIso();
+      if (el('roster-print-date')) el('roster-print-date').textContent = issueDate;
+
+      const metaParts = [`تاريخ الإصدار: ${issueDate}`, `العدد الإجمالي: ${all.length} لاعب`];
       if (displayDiv) metaParts.push(`الدرجة: ${displayDiv}`);
       if (catFilter) metaParts.push(`الفئة: ${catFilter}`);
       if (rawSearch) metaParts.push(`بحث: ${rawSearch}`);
@@ -1954,6 +1956,8 @@
     if (!p) return;
 
     el('player-detail-title').textContent = `بطاقة اللاعب: ${p.full_name}`;
+    if (el('pd-print-date')) el('pd-print-date').textContent = todayIso();
+
     const fields = [
       ['الاسم الكامل', p.full_name],
       ['رقم الهوية', p.national_id],
@@ -2041,7 +2045,6 @@
   async function loadDetailedStats() {
     if (el('stats-meta')) el('stats-meta').textContent = 'جاري حساب الإحصائيات...';
     try {
-      // 1) المحاولة السريعة عبر دالة قاعدة البيانات (RPC)
       const { data: rpcData, error: rpcErr } = await db.rpc('get_players_detailed_stats');
       if (!rpcErr && rpcData && typeof rpcData === 'object') {
         const total = Number(rpcData.total || 0);
@@ -2055,7 +2058,6 @@
         return;
       }
 
-      // 2) الرجوع التلقائي إذا لم تُنفّذ دالة RPC في Supabase بعد
       const all = [];
       let offset = 0;
       while (true) {
