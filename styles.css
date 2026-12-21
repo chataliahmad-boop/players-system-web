@@ -145,7 +145,8 @@ body {
 
 /* الشريط العلوي */
 .topbar {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   padding: 12px 24px;
   display: flex;
@@ -342,7 +343,7 @@ body {
 
 /* التخطيط الرئيسي */
 .container {
-  max-width: 1320px;
+  max-width: 1360px;
   margin: 0 auto;
   padding: 20px;
 }
@@ -394,6 +395,10 @@ body {
   background: var(--warning-bg);
 }
 
+.stat-card-academies .stat-icon {
+  background: #f0fdf4;
+}
+
 .stat-info {
   display: flex;
   flex-direction: column;
@@ -421,14 +426,32 @@ body {
   color: var(--warning);
 }
 
+.stat-card-academies .stat-value {
+  color: var(--success);
+}
+
+/* مبدّل المسار للهاتف */
+.mobile-track-switcher {
+  display: none;
+}
+
 /* التبويبات */
 .tabs {
   display: flex;
+  align-items: center;
   gap: 8px;
   margin-bottom: 14px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   -webkit-overflow-scrolling: touch;
+}
+
+.tabs-divider {
+  width: 1px;
+  height: 26px;
+  background: var(--border);
+  flex-shrink: 0;
+  margin: 0 2px;
 }
 
 .tab-btn {
@@ -437,8 +460,8 @@ body {
   color: var(--text);
   font-family: inherit;
   font-weight: 700;
-  font-size: 0.92rem;
-  padding: 9px 18px;
+  font-size: 0.9rem;
+  padding: 8px 16px;
   border-radius: 10px;
   cursor: pointer;
   white-space: nowrap;
@@ -448,12 +471,19 @@ body {
 .tab-btn:hover {
   border-color: var(--primary);
   color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.tab-btn-academy:not(.active) {
+  background: #f4fbf9;
+  border-color: #bfe3dc;
 }
 
 .tab-btn.active {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22);
 }
 
 .card {
@@ -470,6 +500,95 @@ body {
 
 .tab-panel.active {
   display: block;
+}
+
+/* الصفحة الرئيسية */
+.home-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+}
+
+.home-quick-search {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: min(100%, 420px);
+}
+
+.home-quick-search select {
+  width: auto;
+  min-width: 135px;
+}
+
+.home-quick-search input {
+  flex: 1;
+  min-width: 180px;
+}
+
+.home-tracks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.track-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.track-card-academy {
+  background: #f4fbf9;
+  border-color: #bfe3dc;
+}
+
+.track-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.track-card-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.track-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.track-metrics > div {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.track-metrics span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.track-metrics strong {
+  font-size: 1.35rem;
+  color: var(--primary);
 }
 
 .panel-header {
@@ -518,11 +637,21 @@ body {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 0.95fr) minmax(0, 1.75fr) auto;
 }
 
-#tab-movements .filters-grid {
+#tab-academy-players .filters-grid {
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.85fr) auto;
+}
+
+#tab-academy-roster .filters-grid {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.65fr) auto;
+}
+
+#tab-movements .filters-grid,
+#tab-academy-movements .filters-grid {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
 }
 
-#tab-clubs .filters-grid {
+#tab-clubs .filters-grid,
+#tab-academies .filters-grid {
   grid-template-columns: minmax(0, 420px);
 }
 
@@ -580,7 +709,7 @@ textarea {
   background: #fff;
   color: var(--text);
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 input[type="file"] {
@@ -588,11 +717,12 @@ input[type="file"] {
   cursor: pointer;
 }
 
-input:focus,
-select:focus,
-textarea:focus {
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
 }
 
 input[readonly],
@@ -676,6 +806,12 @@ textarea[readonly]:focus {
 .btn-outline:hover:not(:disabled) {
   border-color: var(--primary);
   color: var(--primary);
+}
+
+.btn-outline.active {
+  background: var(--secondary);
+  border-color: var(--secondary);
+  color: #fff;
 }
 
 .btn-ghost {
@@ -1032,9 +1168,15 @@ textarea[readonly]:focus {
   gap: 10px;
 }
 
-#age-categories-tbody input {
+#age-categories-tbody input,
+#academy-age-categories-tbody input {
   padding: 6px 10px;
   font-size: 0.88rem;
+}
+
+/* شريط الإجراءات السريع للهاتف */
+.mobile-quick-bar {
+  display: none;
 }
 
 /* زر اسم اللاعب القابل للنقر */
@@ -1139,16 +1281,21 @@ textarea[readonly]:focus {
 /* استجابة للشاشات المتوسطة */
 @media (max-width: 1180px) {
   #tab-players .filters-grid,
-  #tab-roster .filters-grid {
+  #tab-roster .filters-grid,
+  #tab-academy-players .filters-grid,
+  #tab-academy-roster .filters-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  #roster-search {
+  #roster-search,
+  #academy-roster-search {
     grid-column: span 2;
   }
 
   #tab-players .filter-buttons,
-  #tab-roster .filter-buttons {
+  #tab-roster .filter-buttons,
+  #tab-academy-players .filter-buttons,
+  #tab-academy-roster .filter-buttons {
     justify-content: flex-end;
   }
 }
@@ -1171,7 +1318,7 @@ textarea[readonly]:focus {
   }
 
   .container {
-    padding: 14px 12px;
+    padding: 14px 12px 76px;
   }
 
   .card {
@@ -1179,12 +1326,46 @@ textarea[readonly]:focus {
   }
 
   .stats-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
   .stat-card {
     padding: 12px 14px;
+  }
+
+  .mobile-track-switcher {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .track-btn {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 8px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    min-height: 42px;
+  }
+
+  .track-btn.active {
+    background: var(--secondary);
+    border-color: var(--secondary);
+    color: #fff;
+  }
+
+  .tabs-divider {
+    display: none;
+  }
+
+  .home-tracks-grid {
+    grid-template-columns: 1fr;
   }
 
   .notif-dropdown {
@@ -1197,8 +1378,12 @@ textarea[readonly]:focus {
   .filters-compact,
   #tab-players .filters-grid,
   #tab-roster .filters-grid,
+  #tab-academy-players .filters-grid,
+  #tab-academy-roster .filters-grid,
   #tab-movements .filters-grid,
+  #tab-academy-movements .filters-grid,
   #tab-clubs .filters-grid,
+  #tab-academies .filters-grid,
   #tab-audit .filters-grid,
   .form-grid,
   .json-compare,
@@ -1208,6 +1393,7 @@ textarea[readonly]:focus {
   }
 
   #roster-search,
+  #academy-roster-search,
   .field-span-2,
   .stats-box-wide {
     grid-column: span 1;
@@ -1217,7 +1403,39 @@ textarea[readonly]:focus {
     flex: 1;
   }
 
+  .btn,
+  input,
+  select {
+    min-height: 42px;
+  }
+
+  .mobile-quick-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 45;
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  .mobile-quick-bar .btn {
+    flex: 1;
+    font-size: 0.8rem;
+    padding: 8px 6px;
+  }
+
+  body:has(.modal:not(.hidden)) .mobile-quick-bar {
+    display: none;
+  }
+
   .toast-container {
+    bottom: 66px;
     left: 12px;
     right: 12px;
     max-width: none;
@@ -1246,7 +1464,13 @@ textarea[readonly]:focus {
   .tabs,
   .modal,
   .toast-container,
-  .tab-panel:not(#tab-roster) {
+  .mobile-quick-bar,
+  .tab-panel:not(#tab-roster):not(#tab-academy-roster) {
+    display: none !important;
+  }
+
+  body:not(.printing-academy-roster) #tab-academy-roster,
+  body.printing-academy-roster #tab-roster {
     display: none !important;
   }
 
@@ -1260,7 +1484,8 @@ textarea[readonly]:focus {
     margin: 0 !important;
   }
 
-  #tab-roster {
+  #tab-roster,
+  #tab-academy-roster {
     display: block !important;
     border: none !important;
     box-shadow: none !important;
@@ -1392,7 +1617,6 @@ textarea[readonly]:focus {
     overflow-wrap: anywhere;
   }
 
-  /* أعمدة مرتبة حتى لا ينضغط عمود # */
   .roster-table th:nth-child(1),
   .roster-table td:nth-child(1) {
     width: 38px;
@@ -1423,15 +1647,9 @@ textarea[readonly]:focus {
     text-align: center;
   }
 
-  .roster-table th:nth-last-child(2),
-  .roster-table td:nth-last-child(2) {
-    width: 68px;
-    text-align: center;
-  }
-
-  /* إصلاح اختفاء الحد السفلي لآخر صف في الجدول */
   .roster-table tbody tr:last-child td,
-  #player-detail-modal .data-table tbody tr:last-child td {
+  #player-detail-modal .data-table tbody tr:last-child td,
+  #academy-player-detail-modal .data-table tbody tr:last-child td {
     border-bottom: 1px solid #333 !important;
   }
 
@@ -1475,19 +1693,22 @@ textarea[readonly]:focus {
     display: flex !important;
   }
 
-  /* وضع طباعة بطاقة اللاعب فقط */
-  body.printing-player-card #app-screen {
+  /* وضع طباعة بطاقة لاعب النادي أو الأكاديمية فقط */
+  body.printing-player-card #app-screen,
+  body.printing-academy-player-card #app-screen {
     display: none !important;
   }
 
-  body.printing-player-card #player-detail-modal {
+  body.printing-player-card #player-detail-modal,
+  body.printing-academy-player-card #academy-player-detail-modal {
     display: block !important;
     position: static !important;
     background: #fff !important;
     padding: 0 !important;
   }
 
-  body.printing-player-card #player-detail-modal .modal-dialog {
+  body.printing-player-card #player-detail-modal .modal-dialog,
+  body.printing-academy-player-card #academy-player-detail-modal .modal-dialog {
     max-width: none !important;
     max-height: none !important;
     box-shadow: none !important;
@@ -1495,28 +1716,34 @@ textarea[readonly]:focus {
     padding-top: 0 !important;
   }
 
-  body.printing-player-card #player-detail-modal .modal-header {
+  body.printing-player-card #player-detail-modal .modal-header,
+  body.printing-academy-player-card #academy-player-detail-modal .modal-header {
     border-bottom: none;
     justify-content: center;
     text-align: center;
     padding: 4px 0 10px;
   }
 
-  body.printing-player-card #player-detail-modal .modal-header h3 {
+  body.printing-player-card #player-detail-modal .modal-header h3,
+  body.printing-academy-player-card #academy-player-detail-modal .modal-header h3 {
     font-size: 1.15rem;
     color: #0f172a;
   }
 
-  body.printing-player-card #player-detail-modal .modal-body {
+  body.printing-player-card #player-detail-modal .modal-body,
+  body.printing-academy-player-card #academy-player-detail-modal .modal-body {
     padding: 0;
   }
 
-  body.printing-player-card #player-detail-modal .detail-grid {
+  body.printing-player-card #player-detail-modal .detail-grid,
+  body.printing-academy-player-card #academy-player-detail-modal .detail-grid {
     grid-template-columns: repeat(3, 1fr) !important;
   }
 
   body.printing-player-card #player-detail-modal .data-table th,
-  body.printing-player-card #player-detail-modal .data-table td {
+  body.printing-player-card #player-detail-modal .data-table td,
+  body.printing-academy-player-card #academy-player-detail-modal .data-table th,
+  body.printing-academy-player-card #academy-player-detail-modal .data-table td {
     border: 1px solid #333;
     padding: 5px 6px;
     font-size: 0.78rem;
