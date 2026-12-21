@@ -1628,24 +1628,36 @@
         : await db.from('academy_movements').insert(payload);
       if (res.error) throw res.error;
 
-      if (syncAcademy && movStatus === 'معتمد' && playerId) {
-        const { data: latest, error: fetchErr } = await db
-          .from('academy_players')
-          .select('id, current_academy_id, row_version')
-          .eq('id', playerId)
-          .single();
-
-        if (!fetchErr && latest) {
-          const playerUpdate =
-            movType === 'تحرير'
-              ? { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: null }
-              : { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: toAcademyId };
-
-          await db
+      let targetPlayerId = playerId;
+      if (syncAcademy && movStatus === 'معتمد') {
+        if (!targetPlayerId && payload.national_id) {
+          const { data: matched } = await db
             .from('academy_players')
-            .update(playerUpdate)
-            .eq('id', latest.id)
-            .eq('row_version', latest.row_version);
+            .select('id')
+            .eq('national_id', payload.national_id)
+            .maybeSingle();
+          if (matched) targetPlayerId = matched.id;
+        }
+
+        if (targetPlayerId) {
+          const { data: latest, error: fetchErr } = await db
+            .from('academy_players')
+            .select('id, current_academy_id, row_version')
+            .eq('id', targetPlayerId)
+            .single();
+
+          if (!fetchErr && latest) {
+            const playerUpdate =
+              movType === 'تحرير'
+                ? { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: null }
+                : { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: toAcademyId };
+
+            await db
+              .from('academy_players')
+              .update(playerUpdate)
+              .eq('id', latest.id)
+              .eq('row_version', latest.row_version);
+          }
         }
       }
 
@@ -2352,7 +2364,7 @@
     const toClubId = el('m-to-club').value ? Number(el('m-to-club').value) : null;
     const syncClub = el('m-sync-club').checked;
 
-    if (syncClub && movStatus === 'معتمد' && playerId && (movType === 'تسجيل جديد' || movType === 'انتقال') && !toClubId) {
+    if (syncClub && movStatus === 'معتمد' && (movType === 'تسجيل جديد' || movType === 'انتقال') && !toClubId) {
       showToast('اختر «إلى نادٍ» لتحديث نادي اللاعب تلقائياً عند اعتماد الحركة.', 'warning');
       return;
     }
@@ -2375,28 +2387,66 @@
       const res = id ? await db.from('movements').update(payload).eq('id', id) : await db.from('movements').insert(payload);
       if (res.error) throw res.error;
 
-      if (syncClub && movStatus === 'معتمد' && playerId && movType !== 'ترفيع') {
-        const { data: latest } = await db.from('players').select('id, current_club_id, row_version').eq('id', playerId).single();
-        if (latest) {
-          const toClub = toClubId ? state.clubsById.get(Number(toClubId)) : null;
-          const playerUpdate =
-            movType === 'تحرير'
-              ? { previous_club_id: fromClubId ?? latest.current_club_id, current_club_id: null }
-              : {
-                  previous_club_id: fromClubId ?? latest.current_club_id,
-                  current_club_id: toClubId,
-                  ...(toClub && toClub.division ? { division: toClub.division } : {})
-                };
-
-          await db.from('players').update(playerUpdate).eq('id', latest.id).eq('row_version', latest.row_version);
+      let targetPlayerId = playerId;
+      if (syncClub && movStatus === 'معتمد' && movType !== 'ترفيع') {
+        if (!targetPlayerId && payload.national_id) {
+          const { data: matchedPlayer } = await db
+            .from('players')
+            .select('id')
+            .eq('national_id', payload.national_id)
+            .maybeSingle();
+          if (matchedPlayer) {
+            targetPlayerId = matchedPlayer.id;
+            if (!id && res.data) {
+              await db.from('movements').update({ player_id: targetPlayerId }).eq('national_id', payload.national_id).is('player_id', null);
+            }
+          }
         }
+
+        if (!targetPlayerId) {
+          showToast('تم حفظ الحركة، لكن لم يتم العثور على اللاعب في سجل اللاعبين لتحديث ناديه تلقائياً.', 'warning');
+        } else {
+          const { data: latest, error: fetchErr } = await db
+            .from('players')
+            .select('id, current_club_id, row_version')
+            .eq('id', targetPlayerId)
+            .single();
+
+          if (fetchErr || !latest) {
+            showToast('تم حفظ الحركة، لكن تعذّر قراءة سجل اللاعب لتحديث ناديه تلقائياً.', 'warning');
+          } else {
+            const toClub = toClubId ? state.clubsById.get(Number(toClubId)) : null;
+            const playerUpdate =
+              movType === 'تحرير'
+                ? { previous_club_id: fromClubId ?? latest.current_club_id, current_club_id: null }
+                : {
+                    previous_club_id: fromClubId ?? latest.current_club_id,
+                    current_club_id: toClubId,
+                    ...(toClub && toClub.division ? { division: toClub.division } : {})
+                  };
+
+            const { data: updated, error: updErr } = await db
+              .from('players')
+              .update(playerUpdate)
+              .eq('id', latest.id)
+              .eq('row_version', latest.row_version)
+              .select('id');
+
+            if (updErr || !updated || !updated.length) {
+              showToast('تم حفظ الحركة، لكن حدث تعارض أثناء تحديث نادي اللاعب — يرجى تحديث النادي يدوياً.', 'warning');
+            } else {
+              showToast('تم حفظ الحركة وتحديث النادي والدرجة للاعب بنجاح', 'success');
+            }
+          }
+        }
+      } else {
+        showToast(id ? 'تم تحديث الحركة بنجاح' : 'تم تسجيل الحركة بنجاح', 'success');
       }
 
       closeModal('movement-modal');
       if (prevMov && prevMov.status === 'معتمد' && movStatus !== 'معتمد') {
         await maybeRevertPlayerClubFromMovement(prevMov);
       }
-      showToast(id ? 'تم تحديث الحركة بنجاح' : 'تم تسجيل الحركة بنجاح', 'success');
       await loadMovements();
       await loadStats();
       if (state.activeTab === 'players') await loadPlayers();
