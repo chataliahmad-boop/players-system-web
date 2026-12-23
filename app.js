@@ -425,7 +425,7 @@
     URL.revokeObjectURL(url);
   }
 
-async function exportElementToPdf(elementId, filename, btnId) {
+  async function exportElementToPdf(elementId, filename, btnId) {
     const target = el(elementId);
     if (!target) return;
     if (typeof window.html2pdf !== 'function') {
@@ -576,6 +576,7 @@ async function exportElementToPdf(elementId, filename, btnId) {
       }
     }
   }
+
   function openModal(id) {
     el(id).classList.remove('hidden');
   }
@@ -3010,11 +3011,12 @@ async function exportElementToPdf(elementId, filename, btnId) {
       const birth_date = parseCsvDate(cols[2]);
       const currClubName = cols[3] || '';
       const prevClubName = cols[4] || '';
-      const division = cols[5] || null;
-      const registered_category = cols[6] || (birth_date ? (findCategoryByBirthDate(birth_date)?.name || null) : null);
 
       const currClub = findClubByName(currClubName);
       const prevClub = findClubByName(prevClubName);
+
+      const division = cols[5] || (currClub && currClub.division ? currClub.division : null);
+      const registered_category = cols[6] || (birth_date ? (findCategoryByBirthDate(birth_date)?.name || null) : null);
 
       let status = 'ready';
       let note = '';
