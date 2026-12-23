@@ -846,6 +846,7 @@ textarea[readonly]:focus {
 
 /* الجداول */
 .table-wrap {
+  width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -864,6 +865,17 @@ textarea[readonly]:focus {
   border-bottom: 1px solid var(--border);
   text-align: right;
   vertical-align: middle;
+}
+
+/* منع انقسام التواريخ والأرقام والأكواد لسطرين */
+.data-table td[dir="ltr"],
+.data-table th:first-child,
+.data-table td:first-child {
+  white-space: nowrap;
+}
+
+.roster-table {
+  min-width: 720px;
 }
 
 .data-table thead th {
@@ -893,8 +905,15 @@ textarea[readonly]:focus {
 }
 
 /* جدول التخطيط المتكرر للطباعة */
+.roster-print-area {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
 .print-layout-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
 }
 
@@ -1124,7 +1143,7 @@ textarea[readonly]:focus {
 }
 
 .print-only {
-  display: none;
+  display: none !important;
 }
 
 .print-signatures {
@@ -1278,6 +1297,183 @@ textarea[readonly]:focus {
   border-radius: 999px;
 }
 
+/* تنسيق صفحات PDF العمودية A4 المطابقة للطباعة */
+.pdf-render-root {
+  direction: rtl;
+  font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+  color: #162032;
+  background: #ffffff;
+}
+
+.pdf-page {
+  width: 794px;
+  height: 1114px;
+  padding: 24px 24px 18px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  page-break-after: always;
+  break-after: page;
+}
+
+.pdf-page:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+.pdf-page-body {
+  flex: 1;
+}
+
+.pdf-page .official-letterhead {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 2px solid #0f172a;
+}
+
+.pdf-page .official-letterhead .lh-ar,
+.pdf-page .official-letterhead .lh-en {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.pdf-page .official-letterhead .lh-ar strong,
+.pdf-page .official-letterhead .lh-en strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.pdf-page .official-letterhead .lh-ar {
+  text-align: right;
+}
+
+.pdf-page .official-letterhead .lh-en {
+  text-align: left;
+}
+
+.pdf-page .official-letterhead .lh-logo img {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  display: block;
+}
+
+.pdf-page .print-doc-meta {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #334155;
+  padding: 5px 10px;
+  margin-bottom: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.pdf-page .roster-header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.pdf-page .roster-header h3 {
+  margin: 2px 0;
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.pdf-page .roster-table {
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: fixed !important;
+  border-collapse: collapse !important;
+  direction: rtl;
+}
+
+.pdf-page .roster-table th,
+.pdf-page .roster-table td {
+  border: 1px solid #333 !important;
+  padding: 4px 5px !important;
+  font-size: 11px !important;
+  text-align: right;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.pdf-page .roster-table th {
+  background: #f8fafc !important;
+  text-align: center;
+}
+
+.pdf-page .roster-table th:nth-child(1),
+.pdf-page .roster-table td:nth-child(1) {
+  width: 32px;
+  text-align: center;
+}
+
+.pdf-page .roster-table th:nth-child(2),
+.pdf-page .roster-table td:nth-child(2) {
+  width: 64px;
+  text-align: center;
+}
+
+.pdf-page .roster-table th:nth-child(4),
+.pdf-page .roster-table td:nth-child(4) {
+  width: 88px;
+  text-align: center;
+}
+
+.pdf-page .roster-table th:nth-child(5),
+.pdf-page .roster-table td:nth-child(5) {
+  width: 82px;
+  text-align: center;
+}
+
+.pdf-page .roster-table th:nth-child(6),
+.pdf-page .roster-table td:nth-child(6) {
+  width: 60px;
+  text-align: center;
+}
+
+.pdf-page .print-signatures {
+  margin-top: 16px;
+  display: flex !important;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.pdf-page .official-print-footer {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-top: 1.5px solid #0f172a;
+  border-radius: 6px;
+  font-size: 11px;
+  color: #1e293b;
+  text-align: center;
+}
+
+.pdf-page .official-print-footer span:first-child {
+  font-weight: 700;
+  color: #0f172a;
+}
+
 /* استجابة للشاشات المتوسطة */
 @media (max-width: 1180px) {
   #tab-players .filters-grid,
@@ -1318,7 +1514,7 @@ textarea[readonly]:focus {
   }
 
   .container {
-    padding: 14px 12px 76px;
+    padding: 14px 12px 96px;
   }
 
   .card {
@@ -1332,6 +1528,20 @@ textarea[readonly]:focus {
 
   .stat-card {
     padding: 12px 14px;
+  }
+
+  .data-table {
+    font-size: 0.85rem;
+    min-width: 640px;
+  }
+
+  .roster-table {
+    min-width: 680px;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 8px 10px;
   }
 
   .mobile-track-switcher {
@@ -1416,8 +1626,8 @@ textarea[readonly]:focus {
     right: 0;
     z-index: 45;
     display: flex;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 6px;
+    padding: 8px 10px;
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(8px);
     border-top: 1px solid var(--border);
@@ -1425,9 +1635,10 @@ textarea[readonly]:focus {
   }
 
   .mobile-quick-bar .btn {
-    flex: 1;
+    flex: 1 1 0;
     font-size: 0.8rem;
     padding: 8px 6px;
+    white-space: nowrap;
   }
 
   body:has(.modal:not(.hidden)) .mobile-quick-bar {
@@ -1492,9 +1703,14 @@ textarea[readonly]:focus {
     padding: 0 !important;
   }
 
+  .roster-print-area {
+    overflow: visible !important;
+  }
+
   /* جدول التخطيط للكشف: ترويسة وتذييل بدون position: fixed */
   .print-layout-table {
     width: 100%;
+    table-layout: auto;
     border-collapse: collapse;
   }
 
@@ -1594,6 +1810,7 @@ textarea[readonly]:focus {
 
   .roster-table {
     width: 100% !important;
+    min-width: 100% !important;
     table-layout: fixed !important;
     border-collapse: collapse !important;
     direction: rtl;

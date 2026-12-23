@@ -476,8 +476,9 @@
         <div class="panel-header no-print">
           <h2>كشف نادي للطباعة / PDF</h2>
           <div class="actions-group">
-            <button id="btn-print-roster" type="button" class="btn btn-primary" disabled>طباعة / حفظ PDF</button>
-            <button id="btn-export-roster" type="button" class="btn btn-outline" disabled>تصدير الكشف CSV</button>
+            <button id="btn-pdf-roster" type="button" class="btn btn-primary" disabled>تنزيل PDF</button>
+            <button id="btn-print-roster" type="button" class="btn btn-outline" disabled>طباعة</button>
+            <button id="btn-export-roster" type="button" class="btn btn-outline" disabled>تصدير CSV</button>
           </div>
         </div>
 
@@ -746,8 +747,9 @@
         <div class="panel-header no-print">
           <h2>كشف أكاديمية للطباعة / PDF</h2>
           <div class="actions-group">
-            <button id="btn-print-academy-roster" type="button" class="btn btn-primary" disabled>طباعة / حفظ PDF</button>
-            <button id="btn-export-academy-roster" type="button" class="btn btn-outline" disabled>تصدير الكشف CSV</button>
+            <button id="btn-pdf-academy-roster" type="button" class="btn btn-primary" disabled>تنزيل PDF</button>
+            <button id="btn-print-academy-roster" type="button" class="btn btn-outline" disabled>طباعة</button>
+            <button id="btn-export-academy-roster" type="button" class="btn btn-outline" disabled>تصدير CSV</button>
           </div>
         </div>
 
@@ -1791,6 +1793,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="./config.js"></script>
   <script src="./app.js"></script>
   <script src="./admin.js"></script>

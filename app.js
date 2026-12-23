@@ -425,6 +425,157 @@
     URL.revokeObjectURL(url);
   }
 
+async function exportElementToPdf(elementId, filename, btnId) {
+    const target = el(elementId);
+    if (!target) return;
+    if (typeof window.html2pdf !== 'function') {
+      showToast('مكتبة PDF لم تُحمّل بعد، تحقق من اتصال الإنترنت أو استخدم زر الطباعة.', 'warning');
+      return;
+    }
+
+    const btn = btnId ? el(btnId) : null;
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'جاري التجهيز...';
+    }
+
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      const letterheadEl = target.querySelector('.official-letterhead');
+      const docMetaEl = target.querySelector('.print-doc-meta');
+      const headerEl = target.querySelector('.roster-header');
+      const tableEl = target.querySelector('.roster-table');
+      const signaturesEl = target.querySelector('.print-signatures');
+      const footerEl = target.querySelector('.official-print-footer');
+
+      if (!tableEl) return;
+
+      // استخراج نصوص العناوين المرئية فقط (بدون thead أو th)
+      const headerCells = Array.from(tableEl.querySelectorAll('thead tr th'))
+        .filter((th) => !th.classList.contains('hidden'))
+        .map((th) => th.textContent.trim());
+
+      // استخراج صفوف البيانات فقط واستبعاد أي صف يحتوي على th
+      const allRows = Array.from(tableEl.querySelectorAll('tbody tr'))
+        .filter((tr) => !tr.querySelector('th'));
+
+      const firstPageLimit = 15;
+      const nextPageLimit = 18;
+
+      const pagesRows = [];
+      if (allRows.length <= firstPageLimit) {
+        pagesRows.push(allRows);
+      } else {
+        pagesRows.push(allRows.slice(0, firstPageLimit));
+        for (let i = firstPageLimit; i < allRows.length; i += nextPageLimit) {
+          pagesRows.push(allRows.slice(i, i + nextPageLimit));
+        }
+      }
+
+      const root = document.createElement('div');
+      root.className = 'pdf-render-root';
+      root.setAttribute('dir', 'rtl');
+
+      pagesRows.forEach((rowsChunk, pageIdx) => {
+        const isFirst = pageIdx === 0;
+        const isLast = pageIdx === pagesRows.length - 1;
+
+        const pageDiv = document.createElement('div');
+        pageDiv.className = 'pdf-page';
+
+        const topSection = document.createElement('div');
+        topSection.className = 'pdf-page-body';
+
+        if (letterheadEl) {
+          const lh = letterheadEl.cloneNode(true);
+          lh.classList.remove('print-only');
+          topSection.appendChild(lh);
+        }
+
+        if (isFirst && docMetaEl) {
+          const dm = docMetaEl.cloneNode(true);
+          dm.classList.remove('print-only');
+          topSection.appendChild(dm);
+        }
+
+        if (isFirst && headerEl) {
+          const hd = headerEl.cloneNode(true);
+          hd.querySelectorAll('.no-print').forEach((n) => n.remove());
+          topSection.appendChild(hd);
+        }
+
+        const pageTable = document.createElement('table');
+        pageTable.className = 'data-table roster-table';
+        const tbody = document.createElement('tbody');
+
+        // بناء صف العناوين مرة واحدة كـ td لمنع تكراره نهائياً
+        if (headerCells.length) {
+          const headTr = document.createElement('tr');
+          headerCells.forEach((text) => {
+            const td = document.createElement('td');
+            td.textContent = text;
+            td.style.background = '#f8fafc';
+            td.style.fontWeight = '700';
+            td.style.textAlign = 'center';
+            headTr.appendChild(td);
+          });
+          tbody.appendChild(headTr);
+        }
+
+        rowsChunk.forEach((tr) => tbody.appendChild(tr.cloneNode(true)));
+        pageTable.appendChild(tbody);
+        topSection.appendChild(pageTable);
+
+        if (isLast && signaturesEl) {
+          const sig = signaturesEl.cloneNode(true);
+          sig.classList.remove('print-only');
+          topSection.appendChild(sig);
+        }
+
+        pageDiv.appendChild(topSection);
+
+        if (footerEl) {
+          const ft = footerEl.cloneNode(true);
+          ft.classList.remove('print-only');
+          pageDiv.appendChild(ft);
+        }
+
+        root.appendChild(pageDiv);
+      });
+
+      const safeFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+      const opt = {
+        margin: 0,
+        filename: safeFilename,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+          scrollX: 0,
+          scrollY: 0
+        },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css'] }
+      };
+
+      await window.html2pdf().set(opt).from(root).save();
+      showToast('تم تنزيل ملف PDF بنجاح', 'success');
+    } catch (err) {
+      console.error('PDF export error:', err);
+      showToast('تعذّر إنشاء ملف PDF، جرّب زر الطباعة أو تصدير CSV.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText || 'تنزيل PDF';
+      }
+    }
+  }
   function openModal(id) {
     el(id).classList.remove('hidden');
   }
@@ -1596,21 +1747,21 @@
   async function saveAcademyMovement(e) {
     e.preventDefault();
     const id = el('am-id').value ? Number(el('am-id').value) : null;
-    const playerId = el('am-player-id').value ? Number(el('am-player-id').value) : null;
+    let targetPlayerId = el('am-player-id').value ? Number(el('am-player-id').value) : null;
     const movType = el('am-type').value;
     const movStatus = el('am-status').value;
     const fromAcademyId = el('am-from-academy').value ? Number(el('am-from-academy').value) : null;
     const toAcademyId = el('am-to-academy').value ? Number(el('am-to-academy').value) : null;
     const syncAcademy = el('am-sync-academy').checked;
 
-    if (syncAcademy && movStatus === 'معتمد' && playerId && (movType === 'تسجيل جديد' || movType === 'انتقال') && !toAcademyId) {
+    if (syncAcademy && movStatus === 'معتمد' && (movType === 'تسجيل جديد' || movType === 'انتقال') && !toAcademyId) {
       showToast('اختر «إلى أكاديمية» لتحديث أكاديمية اللاعب تلقائياً عند اعتماد الحركة.', 'warning');
       return;
     }
 
     const payload = {
       movement_date: el('am-date').value,
-      player_id: playerId,
+      player_id: targetPlayerId,
       national_id: el('am-national-id').value.trim(),
       player_name: el('am-player-name').value.trim(),
       movement_type: movType,
@@ -1623,47 +1774,62 @@
     const btn = el('academy-movement-save-btn');
     btn.disabled = true;
     try {
+      if (syncAcademy && movStatus === 'معتمد' && !targetPlayerId && payload.national_id) {
+        const { data: matched } = await db
+          .from('academy_players')
+          .select('id')
+          .eq('national_id', payload.national_id)
+          .maybeSingle();
+        if (matched) {
+          targetPlayerId = matched.id;
+          payload.player_id = targetPlayerId;
+        }
+      }
+
       const res = id
         ? await db.from('academy_movements').update(payload).eq('id', id)
         : await db.from('academy_movements').insert(payload);
       if (res.error) throw res.error;
 
-      let targetPlayerId = playerId;
       if (syncAcademy && movStatus === 'معتمد') {
-        if (!targetPlayerId && payload.national_id) {
-          const { data: matched } = await db
-            .from('academy_players')
-            .select('id')
-            .eq('national_id', payload.national_id)
-            .maybeSingle();
-          if (matched) targetPlayerId = matched.id;
-        }
-
-        if (targetPlayerId) {
+        if (!targetPlayerId) {
+          showToast('تم حفظ الحركة، لكن لم يتم العثور على اللاعب في سجل لاعبي الأكاديميات لتحديث أكاديميته تلقائياً.', 'warning');
+        } else {
           const { data: latest, error: fetchErr } = await db
             .from('academy_players')
             .select('id, current_academy_id, row_version')
             .eq('id', targetPlayerId)
             .single();
 
-          if (!fetchErr && latest) {
+          if (fetchErr || !latest) {
+            showToast('تم حفظ الحركة، لكن تعذّر قراءة سجل اللاعب لتحديث أكاديميته تلقائياً.', 'warning');
+          } else {
             const playerUpdate =
               movType === 'تحرير'
                 ? { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: null }
                 : { previous_academy_id: fromAcademyId ?? latest.current_academy_id, current_academy_id: toAcademyId };
 
-            await db
+            const { data: updated, error: updErr } = await db
               .from('academy_players')
               .update(playerUpdate)
               .eq('id', latest.id)
-              .eq('row_version', latest.row_version);
+              .eq('row_version', latest.row_version)
+              .select('id');
+
+            if (updErr || !updated || !updated.length) {
+              showToast('تم حفظ الحركة، لكن حدث تعارض أثناء تحديث أكاديمية اللاعب — يرجى التحديث يدوياً.', 'warning');
+            } else {
+              showToast('تم حفظ الحركة وتحديث أكاديمية اللاعب بنجاح', 'success');
+            }
           }
         }
+      } else {
+        showToast(id ? 'تم تحديث حركة الأكاديمية' : 'تم تسجيل حركة الأكاديمية', 'success');
       }
 
       closeModal('academy-movement-modal');
-      showToast(id ? 'تم تحديث حركة الأكاديمية' : 'تم تسجيل حركة الأكاديمية', 'success');
       await loadAcademyMovements();
+      await loadStats();
       if (state.activeTab === 'academy-players') await loadAcademyPlayers();
     } catch (err) {
       showToast(formatDbError(err, 'تعذّر حفظ حركة الأكاديمية'), 'error');
@@ -1681,6 +1847,7 @@
     }
     showToast('تم حذف الحركة', 'success');
     await loadAcademyMovements();
+    await loadStats();
   }
 
   async function exportAllAcademyMovementsCsv() {
@@ -1732,6 +1899,7 @@
     el('academy-roster-title').textContent = 'اختر أكاديمية أو «كل الأكاديميات» لعرض الكشف';
     el('academy-roster-meta').textContent = '';
     el('academy-roster-tbody').innerHTML = '<tr><td colspan="8" class="empty-cell">اختر أكاديمية أو «كل الأكاديميات» ثم اضغط «عرض الكشف»</td></tr>';
+    if (el('btn-pdf-academy-roster')) el('btn-pdf-academy-roster').disabled = true;
     el('btn-print-academy-roster').disabled = true;
     el('btn-export-academy-roster').disabled = true;
   }
@@ -1842,6 +2010,7 @@
           .join('');
       }
 
+      if (el('btn-pdf-academy-roster')) el('btn-pdf-academy-roster').disabled = all.length === 0;
       el('btn-print-academy-roster').disabled = all.length === 0;
       el('btn-export-academy-roster').disabled = all.length === 0;
     } catch (err) {
@@ -1972,6 +2141,7 @@
       el('p-full-name').value = player.full_name || '';
       el('p-birth-date').value = player.birth_date || '';
       el('p-category').value = player.registered_category || '';
+      el('p-division').value = player.division || '';
       if (player.current_club_id && !el('p-current-club').querySelector(`option[value="${player.current_club_id}"]`)) {
         const opt = document.createElement('option');
         opt.value = player.current_club_id;
@@ -2357,7 +2527,7 @@
     e.preventDefault();
     const id = el('m-id').value ? Number(el('m-id').value) : null;
     const prevMov = id ? state.movementsRows.get(id) : null;
-    const playerId = el('m-player-id').value ? Number(el('m-player-id').value) : null;
+    let targetPlayerId = el('m-player-id').value ? Number(el('m-player-id').value) : null;
     const movType = el('m-type').value;
     const movStatus = el('m-status').value;
     const fromClubId = el('m-from-club').value ? Number(el('m-from-club').value) : null;
@@ -2371,7 +2541,7 @@
 
     const payload = {
       movement_date: el('m-date').value,
-      player_id: playerId,
+      player_id: targetPlayerId,
       national_id: el('m-national-id').value.trim(),
       player_name: el('m-player-name').value.trim(),
       movement_type: movType,
@@ -2384,25 +2554,22 @@
     const btn = el('movement-save-btn');
     btn.disabled = true;
     try {
+      if (syncClub && movStatus === 'معتمد' && movType !== 'ترفيع' && !targetPlayerId && payload.national_id) {
+        const { data: matchedPlayer } = await db
+          .from('players')
+          .select('id')
+          .eq('national_id', payload.national_id)
+          .maybeSingle();
+        if (matchedPlayer) {
+          targetPlayerId = matchedPlayer.id;
+          payload.player_id = targetPlayerId;
+        }
+      }
+
       const res = id ? await db.from('movements').update(payload).eq('id', id) : await db.from('movements').insert(payload);
       if (res.error) throw res.error;
 
-      let targetPlayerId = playerId;
       if (syncClub && movStatus === 'معتمد' && movType !== 'ترفيع') {
-        if (!targetPlayerId && payload.national_id) {
-          const { data: matchedPlayer } = await db
-            .from('players')
-            .select('id')
-            .eq('national_id', payload.national_id)
-            .maybeSingle();
-          if (matchedPlayer) {
-            targetPlayerId = matchedPlayer.id;
-            if (!id && res.data) {
-              await db.from('movements').update({ player_id: targetPlayerId }).eq('national_id', payload.national_id).is('player_id', null);
-            }
-          }
-        }
-
         if (!targetPlayerId) {
           showToast('تم حفظ الحركة، لكن لم يتم العثور على اللاعب في سجل اللاعبين لتحديث ناديه تلقائياً.', 'warning');
         } else {
@@ -2542,6 +2709,7 @@
     el('roster-title').textContent = 'اختر نادياً أو «كل الأندية» لعرض الكشف';
     el('roster-meta').textContent = '';
     el('roster-tbody').innerHTML = '<tr><td colspan="9" class="empty-cell">اختر نادياً أو «كل الأندية» ثم اضغط «عرض الكشف»</td></tr>';
+    if (el('btn-pdf-roster')) el('btn-pdf-roster').disabled = true;
     el('btn-print-roster').disabled = true;
     el('btn-export-roster').disabled = true;
   }
@@ -2675,6 +2843,7 @@
           .join('');
       }
 
+      if (el('btn-pdf-roster')) el('btn-pdf-roster').disabled = all.length === 0;
       el('btn-print-roster').disabled = all.length === 0;
       el('btn-export-roster').disabled = all.length === 0;
     } catch (err) {
@@ -3650,6 +3819,12 @@
     if (el('roster-search')) el('roster-search').addEventListener('input', debouncedRosterLoad);
     el('btn-load-roster').addEventListener('click', loadRoster);
     if (el('btn-roster-reset')) el('btn-roster-reset').addEventListener('click', resetRosterView);
+    if (el('btn-pdf-roster')) {
+      el('btn-pdf-roster').addEventListener('click', () => {
+        const safeName = String(state.rosterClubName || 'roster').replace(/[\\/:*?"<>|]/g, '-');
+        exportElementToPdf('roster-print-area', `roster-${safeName}-${todayIso()}.pdf`, 'btn-pdf-roster');
+      });
+    }
     el('btn-print-roster').addEventListener('click', () => window.print());
     el('btn-export-roster').addEventListener('click', exportRosterCsv);
 
@@ -3845,6 +4020,12 @@
         el('academy-roster-category-filter').value = '';
         el('academy-roster-search').value = '';
         clearAcademyRosterTable();
+      });
+    }
+    if (el('btn-pdf-academy-roster')) {
+      el('btn-pdf-academy-roster').addEventListener('click', () => {
+        const safeName = String(state.academyRosterName || 'academy-roster').replace(/[\\/:*?"<>|]/g, '-');
+        exportElementToPdf('academy-roster-print-area', `academy-roster-${safeName}-${todayIso()}.pdf`, 'btn-pdf-academy-roster');
       });
     }
     if (el('btn-export-academy-roster')) el('btn-export-academy-roster').addEventListener('click', exportAcademyRosterCsv);
