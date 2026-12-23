@@ -144,6 +144,33 @@
       .trim();
   }
 
+  function buildSmartSearchOr(raw) {
+    const clean = sanitizeFilter(raw);
+    if (!clean) return '';
+    const orParts = [`national_id.ilike.%${clean}%`, `player_code.ilike.%${clean}%`];
+    const norm = normalizeArabic(clean);
+    if (norm) {
+      const tokens = norm.split(' ').filter(Boolean);
+      if (tokens.length > 1) {
+        orParts.push(`and(${tokens.map((t) => `normalized_name.ilike.%${t}%`).join(',')})`);
+      } else {
+        orParts.push(`normalized_name.ilike.%${norm}%`);
+      }
+    }
+    return orParts.join(',');
+  }
+
+  function buildMovementSearchOr(raw) {
+    const clean = sanitizeFilter(raw);
+    if (!clean) return '';
+    const tokens = clean.split(' ').filter(Boolean);
+    const nameExpr =
+      tokens.length > 1
+        ? `and(${tokens.map((t) => `player_name.ilike.%${t}%`).join(',')})`
+        : `player_name.ilike.%${clean}%`;
+    return `${nameExpr},national_id.ilike.%${clean}%`;
+  }
+
   function todayIso() {
     const d = new Date();
     const y = d.getFullYear();
@@ -1308,13 +1335,8 @@
   // --- لاعبوا الأكاديميات ---
   function buildAcademyPlayersQuery(selectCols, options = {}) {
     let query = db.from('academy_players').select(selectCols, options);
-    const raw = sanitizeFilter(el('academy-player-search').value);
-    if (raw) {
-      const norm = normalizeArabic(raw);
-      const orParts = [`national_id.ilike.%${raw}%`, `player_code.ilike.%${raw}%`];
-      if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-      query = query.or(orParts.join(','));
-    }
+    const orExpr = buildSmartSearchOr(el('academy-player-search').value);
+    if (orExpr) query = query.or(orExpr);
 
     const acFilter = el('academy-player-filter').value;
     if (acFilter === '__none__') query = query.is('current_academy_id', null);
@@ -1610,8 +1632,8 @@
       .from('academy_movements')
       .select('id, movement_date, player_id, national_id, player_name, movement_type, from_academy_id, to_academy_id, status, notes', { count: 'exact' });
 
-    const raw = sanitizeFilter(el('academy-movement-search').value);
-    if (raw) query = query.or(`player_name.ilike.%${raw}%,national_id.ilike.%${raw}%`);
+    const orExpr = buildMovementSearchOr(el('academy-movement-search').value);
+    if (orExpr) query = query.or(orExpr);
     const typeVal = el('academy-movement-type-filter').value;
     if (typeVal) query = query.eq('movement_type', typeVal);
     const statusVal = el('academy-movement-status-filter').value;
@@ -1718,14 +1740,11 @@
       return;
     }
 
-    const norm = normalizeArabic(raw);
-    const orParts = [`national_id.ilike.%${raw}%`, `player_code.ilike.%${raw}%`];
-    if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-
+    const orExpr = buildSmartSearchOr(raw);
     const { data, error } = await db
       .from('academy_players')
       .select('id, full_name, national_id, current_academy_id, row_version')
-      .or(orParts.join(','))
+      .or(orExpr)
       .limit(8);
 
     if (error) return;
@@ -1916,6 +1935,7 @@
     const isNone = acVal === '__none__';
     const catFilter = el('academy-roster-category-filter') ? el('academy-roster-category-filter').value : '';
     const rawSearch = el('academy-roster-search') ? sanitizeFilter(el('academy-roster-search').value) : '';
+    const searchOrExpr = buildSmartSearchOr(rawSearch);
 
     const all = [];
     let offset = 0;
@@ -1932,13 +1952,7 @@
         else if (!isAll) q = q.eq('current_academy_id', Number(acVal));
 
         if (catFilter) q = q.eq('registered_category', catFilter);
-
-        if (rawSearch) {
-          const norm = normalizeArabic(rawSearch);
-          const orParts = [`national_id.ilike.%${rawSearch}%`, `player_code.ilike.%${rawSearch}%`];
-          if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-          q = q.or(orParts.join(','));
-        }
+        if (searchOrExpr) q = q.or(searchOrExpr);
 
         const { data, error } = await q;
         if (error) throw error;
@@ -2040,13 +2054,8 @@
   // --- اللاعبون (الأندية) ---
   function buildPlayersQuery(selectCols, options = {}) {
     let query = db.from('players').select(selectCols, options);
-    const raw = sanitizeFilter(el('player-search').value);
-    if (raw) {
-      const norm = normalizeArabic(raw);
-      const orParts = [`national_id.ilike.%${raw}%`, `player_code.ilike.%${raw}%`];
-      if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-      query = query.or(orParts.join(','));
-    }
+    const orExpr = buildSmartSearchOr(el('player-search').value);
+    if (orExpr) query = query.or(orExpr);
 
     const clubFilter = el('player-club-filter').value;
     if (clubFilter === '__none__') query = query.is('current_club_id', null);
@@ -2340,8 +2349,8 @@
       .from('movements')
       .select('id, movement_date, player_id, national_id, player_name, movement_type, from_club_id, to_club_id, status, notes', { count: 'exact' });
 
-    const raw = sanitizeFilter(el('movement-search').value);
-    if (raw) query = query.or(`player_name.ilike.%${raw}%,national_id.ilike.%${raw}%`);
+    const orExpr = buildMovementSearchOr(el('movement-search').value);
+    if (orExpr) query = query.or(orExpr);
     const typeVal = el('movement-type-filter').value;
     if (typeVal) query = query.eq('movement_type', typeVal);
     const statusVal = el('movement-status-filter').value;
@@ -2448,14 +2457,11 @@
       return;
     }
 
-    const norm = normalizeArabic(raw);
-    const orParts = [`national_id.ilike.%${raw}%`, `player_code.ilike.%${raw}%`];
-    if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-
+    const orExpr = buildSmartSearchOr(raw);
     const { data, error } = await db
       .from('players')
       .select('id, full_name, national_id, current_club_id, row_version')
-      .or(orParts.join(','))
+      .or(orExpr)
       .limit(8);
 
     if (error) return;
@@ -2738,6 +2744,7 @@
     const divFilter = isAllClubs || isFreeAgents ? sanitizeFilter(el('roster-division-filter').value) : '';
     const catFilter = el('roster-category-filter') ? el('roster-category-filter').value : '';
     const rawSearch = el('roster-search') ? sanitizeFilter(el('roster-search').value) : '';
+    const searchOrExpr = buildSmartSearchOr(rawSearch);
 
     const all = [];
     let offset = 0;
@@ -2755,13 +2762,7 @@
 
         if ((isAllClubs || isFreeAgents) && divFilter) q = q.ilike('division', `%${divFilter}%`);
         if (catFilter) q = q.eq('registered_category', catFilter);
-
-        if (rawSearch) {
-          const norm = normalizeArabic(rawSearch);
-          const orParts = [`national_id.ilike.%${rawSearch}%`, `player_code.ilike.%${rawSearch}%`];
-          if (norm) orParts.push(`normalized_name.ilike.%${norm}%`);
-          q = q.or(orParts.join(','));
-        }
+        if (searchOrExpr) q = q.or(searchOrExpr);
 
         const { data, error } = await q;
         if (error) throw error;
