@@ -147,7 +147,9 @@
   function buildSmartSearchOr(raw) {
     const clean = sanitizeFilter(raw);
     if (!clean) return '';
-    const orParts = [`national_id.ilike.%${clean}%`, `player_code.ilike.%${clean}%`];
+    const orParts = canEdit()
+      ? [`national_id.ilike.%${clean}%`, `player_code.ilike.%${clean}%`]
+      : [`player_code.ilike.%${clean}%`];
     const norm = normalizeArabic(clean);
     if (norm) {
       const tokens = norm.split(' ').filter(Boolean);
@@ -168,7 +170,7 @@
       tokens.length > 1
         ? `and(${tokens.map((t) => `player_name.ilike.%${t}%`).join(',')})`
         : `player_name.ilike.%${clean}%`;
-    return `${nameExpr},national_id.ilike.%${clean}%`;
+    return canEdit() ? `${nameExpr},national_id.ilike.%${clean}%` : nameExpr;
   }
 
   function todayIso() {
@@ -391,6 +393,23 @@
 
   function isAdmin() {
     return state.profile && state.profile.role === 'admin';
+  }
+
+  function formatNationalIdForDisplay(nationalId) {
+    const val = String(nationalId ?? '').trim();
+    if (!val) return '-';
+    if (canEdit()) return val;
+    return '•••••••••';
+  }
+
+  function formatBirthDateForDisplay(birthDate) {
+    const val = String(birthDate ?? '').trim();
+    if (!val) return '-';
+    if (canEdit()) return val;
+    const year = getBirthYear(val);
+    if (year) return String(year);
+    const match = /\b(19|20)\d{2}\b/.exec(val);
+    return match ? match[0] : '-';
   }
 
   function showToast(message, type = 'info') {
@@ -679,8 +698,9 @@
 
   // --- تهيئة الواجهة حسب الدور ---
   function applyRoleVisibility() {
+    const isEditor = canEdit();
     document.querySelectorAll('.editor-only').forEach((node) => {
-      node.classList.toggle('hidden', !canEdit());
+      node.classList.toggle('hidden', !isEditor);
     });
     document.querySelectorAll('.admin-only').forEach((node) => {
       node.classList.toggle('hidden', !isAdmin());
@@ -694,8 +714,29 @@
       'btn-export-academy-roster'
     ].forEach((id) => {
       const btn = el(id);
-      if (btn) btn.classList.toggle('hidden', !canEdit());
+      if (btn) btn.classList.toggle('hidden', !isEditor);
     });
+    if (el('home-search-input')) {
+      el('home-search-input').placeholder = isEditor ? 'بحث سريع بالاسم أو الهوية...' : 'بحث سريع بالاسم أو الكود...';
+    }
+    if (el('player-search')) {
+      el('player-search').placeholder = isEditor ? 'بحث ذكي بالاسم أو رقم الهوية أو الكود...' : 'بحث ذكي بالاسم أو الكود...';
+    }
+    if (el('movement-search')) {
+      el('movement-search').placeholder = isEditor ? 'بحث باسم اللاعب أو رقم الهوية...' : 'بحث باسم اللاعب...';
+    }
+    if (el('roster-search')) {
+      el('roster-search').placeholder = isEditor ? 'بحث بالاسم أو الهوية أو الكود (اختياري)...' : 'بحث بالاسم أو الكود (اختياري)...';
+    }
+    if (el('academy-player-search')) {
+      el('academy-player-search').placeholder = isEditor ? 'بحث بالاسم أو رقم الهوية أو الكود...' : 'بحث بالاسم أو الكود...';
+    }
+    if (el('academy-movement-search')) {
+      el('academy-movement-search').placeholder = isEditor ? 'بحث باسم اللاعب أو رقم الهوية...' : 'بحث باسم اللاعب...';
+    }
+    if (el('academy-roster-search')) {
+      el('academy-roster-search').placeholder = isEditor ? 'بحث بالاسم أو الهوية أو الكود (اختياري)...' : 'بحث بالاسم أو الكود (اختياري)...';
+    }
     el('tab-btn-audit').classList.toggle('hidden', !isAdmin());
     const settingsBtn = el('tab-btn-settings');
     if (settingsBtn) settingsBtn.classList.toggle('hidden', !isAdmin());
@@ -1401,8 +1442,8 @@
             <td>${from + idx + 1}</td>
             <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
             <td><button type="button" class="player-link-btn" data-action="view-academy-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
-            <td dir="ltr">${escapeHtml(p.national_id)}</td>
-            <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
+            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+            <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
             <td>${escapeHtml(p.registered_category || '-')}</td>
             <td>${escapeHtml(academyName(p.current_academy_id))}</td>
             <td>${escapeHtml(academyName(p.previous_academy_id))}</td>
@@ -1544,9 +1585,9 @@
 
     const fields = [
       ['الاسم الكامل', p.full_name],
-      ['رقم الهوية', p.national_id],
+      ['رقم الهوية', formatNationalIdForDisplay(p.national_id)],
       ['كود اللاعب', p.player_code || '-'],
-      ['تاريخ الميلاد', p.birth_date || '-'],
+      [canEdit() ? 'تاريخ الميلاد' : 'سنة الميلاد', formatBirthDateForDisplay(p.birth_date)],
       ['الفئة العمرية', p.registered_category || '-'],
       ['الأكاديمية الحالية', academyName(p.current_academy_id)],
       ['الأكاديمية السابقة', academyName(p.previous_academy_id)],
@@ -1688,7 +1729,7 @@
           <tr>
             <td dir="ltr">${escapeHtml(m.movement_date)}</td>
             <td><strong>${escapeHtml(m.player_name)}</strong></td>
-            <td dir="ltr">${escapeHtml(m.national_id)}</td>
+            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
             <td>${escapeHtml(m.movement_type)}</td>
             <td>${escapeHtml(academyName(m.from_academy_id))}</td>
             <td>${escapeHtml(academyName(m.to_academy_id))}</td>
@@ -2038,8 +2079,8 @@
               <td>${idx + 1}</td>
               <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
               <td><strong>${escapeHtml(p.full_name)}</strong></td>
-              <td dir="ltr">${escapeHtml(p.national_id)}</td>
-              <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
+              <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+              <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
               <td>${escapeHtml(p.registered_category || '-')}</td>
               ${isAll ? `<td>${escapeHtml(academyName(p.current_academy_id))}</td>` : ''}
               <td>${escapeHtml(p.notes || '')}</td>
@@ -2135,8 +2176,8 @@
             <td>${from + idx + 1}</td>
             <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
             <td><button type="button" class="player-link-btn" data-action="view-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
-            <td dir="ltr">${escapeHtml(p.national_id)}</td>
-            <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
+            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+            <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
             <td>${escapeHtml(p.registered_category || '-')}</td>
             <td>${escapeHtml(p.division || '-')}</td>
             <td>${escapeHtml(clubName(p.current_club_id))}</td>
@@ -2417,7 +2458,7 @@
           <tr>
             <td dir="ltr">${escapeHtml(m.movement_date)}</td>
             <td><strong>${escapeHtml(m.player_name)}</strong></td>
-            <td dir="ltr">${escapeHtml(m.national_id)}</td>
+            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
             <td>${escapeHtml(m.movement_type)}</td>
             <td>${escapeHtml(clubName(m.from_club_id))}</td>
             <td>${escapeHtml(clubName(m.to_club_id))}</td>
@@ -2869,8 +2910,8 @@
               <td>${idx + 1}</td>
               <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
               <td><strong>${escapeHtml(p.full_name)}</strong></td>
-              <td dir="ltr">${escapeHtml(p.national_id)}</td>
-              <td dir="ltr">${escapeHtml(p.birth_date || '-')}</td>
+              <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+              <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
               <td>${escapeHtml(p.registered_category || '-')}</td>
               ${showClubCol ? `<td>${escapeHtml(clubName(p.current_club_id))}</td>` : ''}
               <td>${escapeHtml(p.division || '-')}</td>
@@ -3181,9 +3222,9 @@
 
     const fields = [
       ['الاسم الكامل', p.full_name],
-      ['رقم الهوية', p.national_id],
+      ['رقم الهوية', formatNationalIdForDisplay(p.national_id)],
       ['كود اللاعب', p.player_code || '-'],
-      ['تاريخ الميلاد', p.birth_date || '-'],
+      [canEdit() ? 'تاريخ الميلاد' : 'سنة الميلاد', formatBirthDateForDisplay(p.birth_date)],
       ['الفئة', p.registered_category || '-'],
       ['الدرجة', p.division || '-'],
       ['النادي الحالي', clubName(p.current_club_id)],
