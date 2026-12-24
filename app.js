@@ -49,6 +49,20 @@
     UPDATE: 'تعديل',
     DELETE: 'حذف'
   };
+  const TAB_TITLES = {
+    home: 'الرئيسية',
+    players: 'سجل اللاعبين',
+    movements: 'الحركات والانتقالات',
+    clubs: 'الأندية',
+    roster: 'كشف نادي للطباعة',
+    academies: 'الأكاديميات',
+    'academy-players': 'لاعبو الأكاديميات',
+    'academy-movements': 'حركات الأكاديميات',
+    'academy-roster': 'كشف أكاديمية للطباعة',
+    stats: 'الإحصائيات التفصيلية',
+    audit: 'سجل التعديلات',
+    settings: 'إعدادات النظام'
+  };
 
   const state = {
     session: null,
@@ -412,6 +426,34 @@
     return match ? match[0] : '-';
   }
 
+  function evaluatePasswordStrength(pw) {
+    const val = String(pw || '');
+    if (!val) return { level: 0, label: '' };
+    let score = 0;
+    if (val.length >= 8) score++;
+    if (val.length >= 12) score++;
+    if (/[a-z]/.test(val) && /[A-Z]/.test(val)) score++;
+    if (/\d/.test(val) && /[^A-Za-z0-9]/.test(val)) score++;
+    const level = Math.max(1, Math.min(4, score));
+    const labels = ['', 'قوة كلمة المرور: ضعيفة', 'قوة كلمة المرور: متوسطة', 'قوة كلمة المرور: جيدة', 'قوة كلمة المرور: قوية'];
+    return { level, label: labels[level] };
+  }
+
+  function bindPasswordStrength(inputId, meterId) {
+    const input = el(inputId);
+    const meter = el(meterId);
+    if (!input || !meter) return;
+    const update = () => {
+      const { level, label } = evaluatePasswordStrength(input.value);
+      meter.dataset.level = String(level);
+      meter.classList.toggle('hidden', level === 0);
+      const txt = meter.querySelector('.pw-strength-text');
+      if (txt) txt.textContent = label;
+    };
+    input.addEventListener('input', update);
+    input.addEventListener('change', update);
+  }
+
   function showToast(message, type = 'info') {
     const box = el('toast-container');
     const item = document.createElement('div');
@@ -475,6 +517,7 @@
     URL.revokeObjectURL(url);
   }
 
+  // --- دالة تصدير PDF الأصلية 100% بدون أي تغيير ---
   async function exportElementToPdf(elementId, filename, btnId) {
     const target = el(elementId);
     if (!target) return;
@@ -504,12 +547,10 @@
 
       if (!tableEl) return;
 
-      // استخراج نصوص العناوين المرئية فقط (بدون thead أو th)
       const headerCells = Array.from(tableEl.querySelectorAll('thead tr th'))
         .filter((th) => !th.classList.contains('hidden'))
         .map((th) => th.textContent.trim());
 
-      // استخراج صفوف البيانات فقط واستبعاد أي صف يحتوي على th
       const allRows = Array.from(tableEl.querySelectorAll('tbody tr'))
         .filter((tr) => !tr.querySelector('th'));
 
@@ -562,7 +603,6 @@
         pageTable.className = 'data-table roster-table';
         const tbody = document.createElement('tbody');
 
-        // بناء صف العناوين مرة واحدة كـ td لمنع تكراره نهائياً
         if (headerCells.length) {
           const headTr = document.createElement('tr');
           headerCells.forEach((text) => {
@@ -696,6 +736,26 @@
     applyCachedBrandingOnBoot();
   }
 
+  // --- قائمة «المزيد» وقائمة الحساب ---
+  function populateMoreSheet() {
+    const sidebarNav = document.querySelector('.sidebar-nav');
+    const target = el('more-sheet-nav');
+    if (!sidebarNav || !target) return;
+    const clone = sidebarNav.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+    target.innerHTML = clone.innerHTML;
+  }
+
+  function setMoreSheetOpen(open) {
+    if (el('more-sheet')) el('more-sheet').classList.toggle('open', open);
+    if (el('more-sheet-scrim')) el('more-sheet-scrim').classList.toggle('open', open);
+  }
+
+  function closeProfileDropdown() {
+    if (el('profile-dropdown')) el('profile-dropdown').classList.add('hidden');
+    if (el('btn-profile-menu')) el('btn-profile-menu').setAttribute('aria-expanded', 'false');
+  }
+
   // --- تهيئة الواجهة حسب الدور ---
   function applyRoleVisibility() {
     const isEditor = canEdit();
@@ -716,8 +776,13 @@
       const btn = el(id);
       if (btn) btn.classList.toggle('hidden', !isEditor);
     });
+    if (el('topbar-search-input')) {
+      el('topbar-search-input').placeholder = isEditor
+        ? 'بحث سريع في اللاعبين (اسم، هوية، كود)...'
+        : 'بحث سريع في اللاعبين (اسم أو كود)...';
+    }
     if (el('home-search-input')) {
-      el('home-search-input').placeholder = isEditor ? 'بحث سريع بالاسم أو الهوية...' : 'بحث سريع بالاسم أو الكود...';
+      el('home-search-input').placeholder = isEditor ? 'بحث سريع بالاسم أو الهوية أو الكود...' : 'بحث سريع بالاسم أو الكود...';
     }
     if (el('player-search')) {
       el('player-search').placeholder = isEditor ? 'بحث ذكي بالاسم أو رقم الهوية أو الكود...' : 'بحث ذكي بالاسم أو الكود...';
@@ -737,20 +802,36 @@
     if (el('academy-roster-search')) {
       el('academy-roster-search').placeholder = isEditor ? 'بحث بالاسم أو الهوية أو الكود (اختياري)...' : 'بحث بالاسم أو الكود (اختياري)...';
     }
-    el('tab-btn-audit').classList.toggle('hidden', !isAdmin());
-    const settingsBtn = el('tab-btn-settings');
-    if (settingsBtn) settingsBtn.classList.toggle('hidden', !isAdmin());
+    if (el('tab-btn-audit')) el('tab-btn-audit').classList.toggle('hidden', !isAdmin());
+    if (el('tab-btn-settings')) el('tab-btn-settings').classList.toggle('hidden', !isAdmin());
+  }
+
+  function syncNavActive(tabName) {
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    const bottomDirect = new Set(['home', 'players', 'clubs', 'academies']);
+    document.querySelectorAll('.bnav-btn').forEach((btn) => {
+      const key = btn.dataset.bnav;
+      const isOn = key === tabName || (key === 'more' && !bottomDirect.has(tabName));
+      btn.classList.toggle('active', isOn);
+    });
+    if (el('topbar-page-title')) {
+      el('topbar-page-title').textContent = TAB_TITLES[tabName] || 'النظام';
+    }
   }
 
   function switchTab(tabName) {
     if ((tabName === 'audit' || tabName === 'settings') && !isAdmin()) return;
     state.activeTab = tabName;
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
-    });
+    syncNavActive(tabName);
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
+    setMoreSheetOpen(false);
+    closeProfileDropdown();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
     if (tabName === 'home') loadHomeDashboard();
     else if (tabName === 'players') loadPlayers();
     else if (tabName === 'movements') loadMovements();
@@ -830,6 +911,13 @@
       resend: 'resend-form',
       reset: 'reset-password-form'
     };
+    const titles = {
+      login: 'تسجيل الدخول',
+      signup: 'إنشاء حساب جديد',
+      forgot: 'استرداد كلمة المرور',
+      resend: 'إعادة إرسال رابط التفعيل',
+      reset: 'تعيين كلمة مرور جديدة'
+    };
     const subtitles = {
       login: 'تسجيل الدخول مخصص للمستخدمين المصرح لهم فقط',
       signup: 'إنشاء حساب جديد (يتطلب توثيق البريد وتفعيل المدير)',
@@ -841,6 +929,7 @@
       const form = el(id);
       if (form) form.classList.toggle('hidden', key !== mode);
     });
+    if (el('auth-main-title')) el('auth-main-title').textContent = titles[mode] || titles.login;
     if (el('auth-subtitle')) el('auth-subtitle').textContent = subtitles[mode] || subtitles.login;
     if (clearMessages) setAuthMessage('', '');
   }
@@ -918,19 +1007,18 @@
 
     state.session = session;
     state.profile = profile;
-    el('user-name').textContent = profile.full_name;
-    el('user-role').textContent = ROLE_LABELS[profile.role] || profile.role;
-    if (el('home-welcome-title')) {
-      el('home-welcome-title').textContent = `مرحباً بك، ${profile.full_name}`;
-    }
+
+    if (el('user-name')) el('user-name').textContent = profile.full_name;
+    if (el('profile-menu-name')) el('profile-menu-name').textContent = profile.full_name;
+    if (el('profile-menu-email')) el('profile-menu-email').textContent = session.user.email || '';
+    if (el('avatar-initial')) el('avatar-initial').textContent = (profile.full_name || 'م').trim().charAt(0) || 'م';
+    if (el('user-role')) el('user-role').textContent = ROLE_LABELS[profile.role] || profile.role;
 
     applyRoleVisibility();
     if (!isAdmin() && (state.activeTab === 'audit' || state.activeTab === 'settings')) {
       state.activeTab = 'home';
     }
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
-    });
+    syncNavActive(state.activeTab);
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('active', panel.id === `tab-${state.activeTab}`);
     });
@@ -965,6 +1053,7 @@
   // --- التحديث اللحظي (Realtime) ---
   function setRealtimeStatus(status) {
     const pill = el('realtime-status');
+    if (!pill) return;
     pill.className = 'status-pill';
     if (status === 'SUBSCRIBED') {
       pill.classList.add('status-online');
@@ -1045,9 +1134,9 @@
       (c) => !EXCLUDED_FROM_CLUBS_COUNT.has(normalizeArabic(c.name))
     ).length;
 
-    el('stat-players').textContent = playersRes.error ? '0' : (playersRes.count ?? 0);
-    el('stat-clubs').textContent = clubsRes.error ? '0' : activeClubsCount;
-    el('stat-pending-movements').textContent = pendingRes.error ? '0' : (pendingRes.count ?? 0);
+    if (el('stat-players')) el('stat-players').textContent = playersRes.error ? '0' : (playersRes.count ?? 0);
+    if (el('stat-clubs')) el('stat-clubs').textContent = clubsRes.error ? '0' : activeClubsCount;
+    if (el('stat-pending-movements')) el('stat-pending-movements').textContent = pendingRes.error ? '0' : (pendingRes.count ?? 0);
     if (el('stat-academy-players')) {
       el('stat-academy-players').textContent = academyPlayersRes.error ? '0' : (academyPlayersRes.count ?? 0);
     }
@@ -1062,10 +1151,10 @@
         : db.from('movements').select('movement_date, player_name, movement_type, status').order('id', { ascending: false }).limit(5)
     ]);
 
-    if (el('home-clubs-players')) el('home-clubs-players').textContent = el('stat-players').textContent || '0';
-    if (el('home-clubs-count')) el('home-clubs-count').textContent = el('stat-clubs').textContent || '0';
-    if (el('home-clubs-pending')) el('home-clubs-pending').textContent = el('stat-pending-movements').textContent || '0';
-    if (el('home-academy-players')) el('home-academy-players').textContent = el('stat-academy-players').textContent || '0';
+    if (el('home-clubs-players')) el('home-clubs-players').textContent = (el('stat-players') && el('stat-players').textContent) || '0';
+    if (el('home-clubs-count')) el('home-clubs-count').textContent = (el('stat-clubs') && el('stat-clubs').textContent) || '0';
+    if (el('home-clubs-pending')) el('home-clubs-pending').textContent = (el('stat-pending-movements') && el('stat-pending-movements').textContent) || '0';
+    if (el('home-academy-players')) el('home-academy-players').textContent = (el('stat-academy-players') && el('stat-academy-players').textContent) || '0';
     if (el('home-academies-count')) {
       el('home-academies-count').textContent = acCountRes.error ? '0' : String(acCountRes.count ?? 0);
     }
@@ -1073,10 +1162,10 @@
       el('home-academy-movements').textContent = acMovCountRes.error ? '0' : String(acMovCountRes.count ?? 0);
     }
 
-    if (el('home-season-badge')) {
-      const start = state.settings && state.settings.season_start_date;
-      el('home-season-badge').textContent = start ? `موسم يبدأ: ${start}` : 'الموسم الحالي';
-    }
+    const start = state.settings && state.settings.season_start_date;
+    const seasonText = start ? `موسم يبدأ: ${start}` : 'الموسم الحالي';
+    if (el('home-season-badge')) el('home-season-badge').textContent = seasonText;
+    if (el('sidebar-season-label')) el('sidebar-season-label').textContent = seasonText;
 
     const tbody = el('home-recent-tbody');
     if (!tbody) return;
@@ -1092,10 +1181,10 @@
     tbody.innerHTML = rows
       .map((m) => `
         <tr>
-          <td dir="ltr">${escapeHtml(m.movement_date)}</td>
-          <td><strong>${escapeHtml(m.player_name)}</strong></td>
-          <td>${escapeHtml(m.movement_type)}</td>
-          <td>${statusBadge(m.status)}</td>
+          <td data-label="التاريخ" dir="ltr">${escapeHtml(m.movement_date)}</td>
+          <td class="cell-primary"><strong>${escapeHtml(m.player_name)}</strong></td>
+          <td data-label="النوع">${escapeHtml(m.movement_type)}</td>
+          <td data-label="الحالة">${statusBadge(m.status)}</td>
         </tr>
       `)
       .join('');
@@ -1177,12 +1266,12 @@
     tbody.innerHTML = filtered
       .map((c, idx) => `
         <tr>
-          <td>${idx + 1}</td>
-          <td><strong>${escapeHtml(c.name)}</strong></td>
-          <td>${escapeHtml(c.division || '-')}</td>
-          <td>${c.is_active ? '<span class="badge badge-success">نشط</span>' : '<span class="badge badge-neutral">معطّل</span>'}</td>
+          <td data-label="#">${idx + 1}</td>
+          <td class="cell-primary"><strong>${escapeHtml(c.name)}</strong></td>
+          <td data-label="الدرجة">${escapeHtml(c.division || '-')}</td>
+          <td data-label="الحالة">${c.is_active ? '<span class="badge badge-success">نشط</span>' : '<span class="badge badge-neutral">معطّل</span>'}</td>
           ${isAdmin() ? `
-            <td>
+            <td data-label="إجراءات">
               <div class="row-actions">
                 <button type="button" class="btn btn-outline btn-sm" data-action="edit-club" data-id="${c.id}">تعديل</button>
                 <button type="button" class="btn btn-outline btn-sm" data-action="toggle-club" data-id="${c.id}">${c.is_active ? 'تعطيل' : 'تفعيل'}</button>
@@ -1314,13 +1403,13 @@
     tbody.innerHTML = filtered
       .map((a, idx) => `
         <tr>
-          <td>${idx + 1}</td>
-          <td><strong>${escapeHtml(a.name)}</strong></td>
-          <td dir="ltr">${escapeHtml(a.phone || '-')}</td>
-          <td>${escapeHtml(a.notes || '-')}</td>
-          <td>${a.is_active ? '<span class="badge badge-success">نشطة</span>' : '<span class="badge badge-neutral">معطّلة</span>'}</td>
+          <td data-label="#">${idx + 1}</td>
+          <td class="cell-primary"><strong>${escapeHtml(a.name)}</strong></td>
+          <td data-label="رقم التواصل" dir="ltr">${escapeHtml(a.phone || '-')}</td>
+          <td data-label="ملاحظات">${escapeHtml(a.notes || '-')}</td>
+          <td data-label="الحالة">${a.is_active ? '<span class="badge badge-success">نشطة</span>' : '<span class="badge badge-neutral">معطّلة</span>'}</td>
           ${isAdmin() ? `
-            <td>
+            <td data-label="إجراءات">
               <div class="row-actions">
                 <button type="button" class="btn btn-outline btn-sm" data-action="edit-academy" data-id="${a.id}">تعديل</button>
                 <button type="button" class="btn btn-outline btn-sm" data-action="toggle-academy" data-id="${a.id}">${a.is_active ? 'تعطيل' : 'تفعيل'}</button>
@@ -1433,22 +1522,23 @@
 
     const tbody = el('academy-players-tbody');
     const colSpan = canEdit() ? 9 : 8;
+    const birthLabel = canEdit() ? 'تاريخ الميلاد' : 'سنة الميلاد';
     if (!data || !data.length) {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-cell">لا توجد نتائج مطابقة</td></tr>`;
     } else {
       tbody.innerHTML = data
         .map((p, idx) => `
           <tr>
-            <td>${from + idx + 1}</td>
-            <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
-            <td><button type="button" class="player-link-btn" data-action="view-academy-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
-            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
-            <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
-            <td>${escapeHtml(p.registered_category || '-')}</td>
-            <td>${escapeHtml(academyName(p.current_academy_id))}</td>
-            <td>${escapeHtml(academyName(p.previous_academy_id))}</td>
+            <td data-label="#">${from + idx + 1}</td>
+            <td data-label="الكود" dir="ltr">${escapeHtml(p.player_code || '-')}</td>
+            <td class="cell-primary"><button type="button" class="player-link-btn" data-action="view-academy-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
+            <td data-label="رقم الهوية" dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+            <td data-label="${birthLabel}" dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
+            <td data-label="الفئة">${escapeHtml(p.registered_category || '-')}</td>
+            <td data-label="الأكاديمية الحالية">${escapeHtml(academyName(p.current_academy_id))}</td>
+            <td data-label="الأكاديمية السابقة">${escapeHtml(academyName(p.previous_academy_id))}</td>
             ${canEdit() ? `
-              <td>
+              <td data-label="إجراءات">
                 <div class="row-actions">
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-academy-player" data-id="${p.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-academy-player" data-id="${p.id}">حذف</button>` : ''}
@@ -1727,16 +1817,16 @@
       tbody.innerHTML = data
         .map((m) => `
           <tr>
-            <td dir="ltr">${escapeHtml(m.movement_date)}</td>
-            <td><strong>${escapeHtml(m.player_name)}</strong></td>
-            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
-            <td>${escapeHtml(m.movement_type)}</td>
-            <td>${escapeHtml(academyName(m.from_academy_id))}</td>
-            <td>${escapeHtml(academyName(m.to_academy_id))}</td>
-            <td>${statusBadge(m.status)}</td>
-            <td>${escapeHtml(m.notes || '-')}</td>
+            <td data-label="التاريخ" dir="ltr">${escapeHtml(m.movement_date)}</td>
+            <td class="cell-primary"><strong>${escapeHtml(m.player_name)}</strong></td>
+            <td data-label="رقم الهوية" dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
+            <td data-label="نوع الحركة">${escapeHtml(m.movement_type)}</td>
+            <td data-label="من أكاديمية">${escapeHtml(academyName(m.from_academy_id))}</td>
+            <td data-label="إلى أكاديمية">${escapeHtml(academyName(m.to_academy_id))}</td>
+            <td data-label="الحالة">${statusBadge(m.status)}</td>
+            <td data-label="ملاحظات">${escapeHtml(m.notes || '-')}</td>
             ${canEdit() ? `
-              <td>
+              <td data-label="إجراءات">
                 <div class="row-actions">
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-academy-movement" data-id="${m.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-academy-movement" data-id="${m.id}">حذف</button>` : ''}
@@ -2167,23 +2257,24 @@
 
     const tbody = el('players-tbody');
     const colSpan = canEdit() ? 10 : 9;
+    const birthLabel = canEdit() ? 'تاريخ الميلاد' : 'سنة الميلاد';
     if (!data || !data.length) {
       tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-cell">لا توجد نتائج مطابقة</td></tr>`;
     } else {
       tbody.innerHTML = data
         .map((p, idx) => `
           <tr>
-            <td>${from + idx + 1}</td>
-            <td dir="ltr">${escapeHtml(p.player_code || '-')}</td>
-            <td><button type="button" class="player-link-btn" data-action="view-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
-            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
-            <td dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
-            <td>${escapeHtml(p.registered_category || '-')}</td>
-            <td>${escapeHtml(p.division || '-')}</td>
-            <td>${escapeHtml(clubName(p.current_club_id))}</td>
-            <td>${escapeHtml(clubName(p.previous_club_id))}</td>
+            <td data-label="#">${from + idx + 1}</td>
+            <td data-label="الكود" dir="ltr">${escapeHtml(p.player_code || '-')}</td>
+            <td class="cell-primary"><button type="button" class="player-link-btn" data-action="view-player" data-id="${p.id}">${escapeHtml(p.full_name)}</button></td>
+            <td data-label="رقم الهوية" dir="ltr">${escapeHtml(formatNationalIdForDisplay(p.national_id))}</td>
+            <td data-label="${birthLabel}" dir="ltr">${escapeHtml(formatBirthDateForDisplay(p.birth_date))}</td>
+            <td data-label="الفئة">${escapeHtml(p.registered_category || '-')}</td>
+            <td data-label="الدرجة">${escapeHtml(p.division || '-')}</td>
+            <td data-label="النادي الحالي">${escapeHtml(clubName(p.current_club_id))}</td>
+            <td data-label="النادي السابق">${escapeHtml(clubName(p.previous_club_id))}</td>
             ${canEdit() ? `
-              <td>
+              <td data-label="إجراءات">
                 <div class="row-actions">
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-player" data-id="${p.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-player" data-id="${p.id}">حذف</button>` : ''}
@@ -2456,16 +2547,16 @@
       tbody.innerHTML = data
         .map((m) => `
           <tr>
-            <td dir="ltr">${escapeHtml(m.movement_date)}</td>
-            <td><strong>${escapeHtml(m.player_name)}</strong></td>
-            <td dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
-            <td>${escapeHtml(m.movement_type)}</td>
-            <td>${escapeHtml(clubName(m.from_club_id))}</td>
-            <td>${escapeHtml(clubName(m.to_club_id))}</td>
-            <td>${statusBadge(m.status)}</td>
-            <td>${escapeHtml(m.notes || '-')}</td>
+            <td data-label="التاريخ" dir="ltr">${escapeHtml(m.movement_date)}</td>
+            <td class="cell-primary"><strong>${escapeHtml(m.player_name)}</strong></td>
+            <td data-label="رقم الهوية" dir="ltr">${escapeHtml(formatNationalIdForDisplay(m.national_id))}</td>
+            <td data-label="نوع الحركة">${escapeHtml(m.movement_type)}</td>
+            <td data-label="من نادٍ">${escapeHtml(clubName(m.from_club_id))}</td>
+            <td data-label="إلى نادٍ">${escapeHtml(clubName(m.to_club_id))}</td>
+            <td data-label="الحالة">${statusBadge(m.status)}</td>
+            <td data-label="ملاحظات">${escapeHtml(m.notes || '-')}</td>
             ${canEdit() ? `
-              <td>
+              <td data-label="إجراءات">
                 <div class="row-actions">
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-movement" data-id="${m.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-movement" data-id="${m.id}">حذف</button>` : ''}
@@ -2772,7 +2863,7 @@
       divInput.value = club && club.division ? club.division : '';
       divInput.readOnly = true;
       divInput.placeholder = 'غير محددة في النادي';
-      divInput.style.backgroundColor = '#f1f5f9';
+      divInput.style.backgroundColor = '#f1f5f3';
       divInput.style.cursor = 'not-allowed';
     } else {
       if (divInput.readOnly) divInput.value = '';
@@ -2993,12 +3084,12 @@
           const actor = userProfile ? userProfile.full_name : (a.changed_by ? a.changed_by.slice(0, 8) : 'النظام');
           return `
             <tr>
-              <td>${escapeHtml(formatDateTime(a.changed_at))}</td>
-              <td>${escapeHtml(TABLE_LABELS[a.table_name] || a.table_name)}</td>
-              <td><span class="badge ${a.action === 'DELETE' ? 'badge-danger' : a.action === 'INSERT' ? 'badge-success' : 'badge-warning'}">${escapeHtml(ACTION_LABELS[a.action] || a.action)}</span></td>
-              <td dir="ltr">${escapeHtml(a.record_id)}</td>
-              <td>${escapeHtml(actor)}</td>
-              <td><button type="button" class="btn btn-outline btn-sm" data-action="view-audit" data-id="${a.id}">عرض</button></td>
+              <td data-label="الوقت">${escapeHtml(formatDateTime(a.changed_at))}</td>
+              <td class="cell-primary"><strong>${escapeHtml(TABLE_LABELS[a.table_name] || a.table_name)}</strong></td>
+              <td data-label="العملية"><span class="badge ${a.action === 'DELETE' ? 'badge-danger' : a.action === 'INSERT' ? 'badge-success' : 'badge-warning'}">${escapeHtml(ACTION_LABELS[a.action] || a.action)}</span></td>
+              <td data-label="رقم السجل" dir="ltr">${escapeHtml(a.record_id)}</td>
+              <td data-label="بواسطة">${escapeHtml(actor)}</td>
+              <td data-label="التفاصيل"><button type="button" class="btn btn-outline btn-sm" data-action="view-audit" data-id="${a.id}">عرض</button></td>
             </tr>
           `;
         })
@@ -3372,13 +3463,15 @@
     }
   }
 
-  // --- الملف الشخصي ---
+  // --- الملف الشخصي والأمان ---
   function openProfileModal() {
     if (!state.session || !state.profile) return;
+    closeProfileDropdown();
     el('prof-email').value = state.session.user.email || '';
     el('prof-role').value = ROLE_LABELS[state.profile.role] || state.profile.role;
     el('prof-full-name').value = state.profile.full_name || '';
     el('profile-password-form').reset();
+    if (el('prof-password-strength')) el('prof-password-strength').classList.add('hidden');
     openModal('profile-modal');
   }
 
@@ -3396,7 +3489,9 @@
       const { error } = await db.rpc('update_my_profile', { p_full_name: newName });
       if (error) throw error;
       state.profile.full_name = newName;
-      el('user-name').textContent = newName;
+      if (el('user-name')) el('user-name').textContent = newName;
+      if (el('profile-menu-name')) el('profile-menu-name').textContent = newName;
+      if (el('avatar-initial')) el('avatar-initial').textContent = newName.charAt(0) || 'م';
       if (state.profilesById.has(state.profile.id)) state.profilesById.get(state.profile.id).full_name = newName;
       await db.auth.updateUser({ data: { full_name: newName } });
       showToast('تم تحديث الاسم بنجاح', 'success');
@@ -3409,27 +3504,58 @@
 
   async function saveProfilePassword(e) {
     e.preventDefault();
+    const currentPassword = el('prof-current-password') ? el('prof-current-password').value : '';
     const newPassword = el('prof-new-password').value;
     const confirmPass = el('prof-confirm-password').value;
+    const userEmail = state.session && state.session.user ? state.session.user.email : '';
+
+    if (!currentPassword) {
+      showToast('أدخل كلمة المرور الحالية أولاً للتحقق من هويتك', 'error');
+      if (el('prof-current-password')) el('prof-current-password').focus();
+      return;
+    }
     if (newPassword.length < 8) {
-      showToast('كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'error');
+      showToast('كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل', 'error');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      showToast('اختر كلمة مرور جديدة مختلفة عن كلمة المرور الحالية', 'warning');
       return;
     }
     if (newPassword !== confirmPass) {
-      showToast('كلمتا المرور غير متطابقتين', 'error');
+      showToast('كلمتا المرور الجديدتان غير متطابقتين', 'error');
       return;
     }
 
     const btn = el('prof-save-pass-btn');
     btn.disabled = true;
     try {
+      // التحقق من كلمة المرور الحالية عبر عميل مؤقت بدون التأثير على الجلسة الحالية
+      const verifyClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+      const { error: verifyErr } = await verifyClient.auth.signInWithPassword({
+        email: userEmail,
+        password: currentPassword
+      });
+      if (verifyErr) {
+        showToast('كلمة المرور الحالية غير صحيحة. يمكنك استخدام «نسيت كلمة المرور الحالية؟» لإعادة تعيينها.', 'error');
+        if (el('prof-current-password')) el('prof-current-password').focus();
+        return;
+      }
+
       const { error } = await db.auth.updateUser({ password: newPassword });
       if (error) {
         showToast(translateAuthError(error, 'تعذّر تحديث كلمة المرور'), 'error');
         return;
       }
       el('profile-password-form').reset();
-      showToast('تم تحديث كلمة المرور بنجاح', 'success');
+      if (el('prof-password-strength')) el('prof-password-strength').classList.add('hidden');
+      showToast('تم التحقق وتحديث كلمة المرور بنجاح', 'success');
     } catch {
       showToast('تعذّر الاتصال بالخادم، تحقق من الإنترنت', 'error');
     } finally {
@@ -3437,16 +3563,68 @@
     }
   }
 
+  async function sendProfilePasswordReset() {
+    const email = state.session && state.session.user ? state.session.user.email : '';
+    if (!email || !db) return;
+    if (!window.confirm(`هل تريد إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني:\n${email}؟`)) return;
+
+    const btn = el('btn-prof-forgot-password');
+    if (btn) btn.disabled = true;
+    try {
+      const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: getAuthRedirectUrl() });
+      if (error) {
+        showToast(translateAuthError(error, 'تعذّر إرسال رابط إعادة التعيين'), 'error');
+        return;
+      }
+      showToast('تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.', 'success');
+    } catch {
+      showToast('تعذّر الاتصال بالخادم، تحقق من الإنترنت', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function logoutAllDevices() {
+    if (!db) return;
+    if (!window.confirm('سيتم إنهاء جلسة الدخول على هذا الجهاز وجميع الأجهزة والمتصفحات الأخرى فوراً. هل تريد المتابعة؟')) return;
+    const btn = el('btn-logout-all');
+    if (btn) btn.disabled = true;
+    try {
+      const { error } = await db.auth.signOut({ scope: 'global' });
+      if (error) throw error;
+      closeModal('profile-modal');
+    } catch (err) {
+      showToast(translateAuthError(err, 'تعذّر تسجيل الخروج من جميع الأجهزة'), 'error');
+      if (btn) btn.disabled = false;
+    }
+  }
+
   // --- ربط الأحداث ---
   function bindEvents() {
     if (cfg.SYSTEM_NAME) {
       document.title = cfg.SYSTEM_NAME;
-      el('auth-system-title').textContent = cfg.SYSTEM_NAME;
-      el('app-system-title').textContent = cfg.SYSTEM_NAME;
+      if (el('auth-system-title')) el('auth-system-title').textContent = cfg.SYSTEM_NAME;
+      if (el('app-system-title')) el('app-system-title').textContent = cfg.SYSTEM_NAME;
     }
 
+    populateMoreSheet();
     applyCachedBrandingOnBoot();
     refreshCategoriesDatalist();
+
+    // أزرار إظهار/إخفاء كلمة المرور ومؤشرات القوة
+    document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = el(btn.dataset.togglePw);
+        if (!input) return;
+        const showing = input.type === 'text';
+        input.type = showing ? 'password' : 'text';
+        const useEl = btn.querySelector('use');
+        if (useEl) useEl.setAttribute('href', showing ? '#i-eye' : '#i-eyeoff');
+      });
+    });
+    bindPasswordStrength('signup-password', 'signup-password-strength');
+    bindPasswordStrength('reset-new-password', 'reset-password-strength');
+    bindPasswordStrength('prof-new-password', 'prof-password-strength');
 
     switchAuthMode('login', false);
     document.querySelectorAll('[data-auth-switch]').forEach((btn) => {
@@ -3512,6 +3690,7 @@
         if (error) return setAuthMessage(translateAuthError(error, 'تعذّر إنشاء الحساب.'), '');
         if (el('resend-email')) el('resend-email').value = email;
         el('signup-form').reset();
+        if (el('signup-password-strength')) el('signup-password-strength').classList.add('hidden');
         if (!data || !data.session) {
           setAuthMessage('', 'تم إنشاء الحساب بنجاح! افتح بريدك الإلكتروني واضغط على رابط التفعيل.');
         }
@@ -3588,15 +3767,49 @@
       }
     });
 
+    // قائمة الحساب المنسدلة
+    if (el('btn-profile-menu') && el('profile-dropdown')) {
+      el('btn-profile-menu').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = el('profile-dropdown').classList.contains('hidden');
+        el('profile-dropdown').classList.toggle('hidden', !willOpen);
+        el('btn-profile-menu').setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.profile-menu-wrap')) closeProfileDropdown();
+      });
+    }
+
     el('btn-logout').addEventListener('click', async () => {
+      closeProfileDropdown();
+      if (!window.confirm('هل تريد تسجيل الخروج من النظام؟')) return;
       if (db) await db.auth.signOut();
     });
 
     if (el('btn-open-profile')) el('btn-open-profile').addEventListener('click', openProfileModal);
     if (el('profile-info-form')) el('profile-info-form').addEventListener('submit', saveProfileName);
     if (el('profile-password-form')) el('profile-password-form').addEventListener('submit', saveProfilePassword);
+    if (el('btn-prof-forgot-password')) el('btn-prof-forgot-password').addEventListener('click', sendProfilePasswordReset);
+    if (el('btn-logout-all')) el('btn-logout-all').addEventListener('click', logoutAllDevices);
 
-    // أحداث الصفحة الرئيسية ومبدّل المسار على الجوال
+    // البحث السريع في الترويسة العلوية
+    if (el('topbar-search-input')) {
+      el('topbar-search-input').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const q = el('topbar-search-input').value.trim();
+        if (state.activeTab.startsWith('academy')) {
+          if (el('academy-player-search')) el('academy-player-search').value = q;
+          state.academyPlayersPage = 1;
+          switchTab('academy-players');
+        } else {
+          if (el('player-search')) el('player-search').value = q;
+          state.playersPage = 1;
+          switchTab('players');
+        }
+      });
+    }
+
+    // أحداث الصفحة الرئيسية
     document.querySelectorAll('[data-home-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.homeTab));
     });
@@ -3631,25 +3844,22 @@
       });
     }
 
-    document.querySelectorAll('.track-btn').forEach((btn) => {
+    // التنقل: الشريط الجانبي + قائمة المزيد + الشريط السفلي للهاتف
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('.bnav-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const track = btn.dataset.track;
-        document.querySelectorAll('.track-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.tabs .tab-btn').forEach((tabBtn) => {
-          const t = tabBtn.dataset.tab;
-          if (t === 'audit' || t === 'settings') return;
-          if (track === 'all') {
-            tabBtn.classList.remove('hidden');
-          } else if (track === 'clubs') {
-            const hide = ['academies', 'academy-players', 'academy-movements', 'academy-roster'].includes(t);
-            tabBtn.classList.toggle('hidden', hide);
-          } else if (track === 'academies') {
-            const hide = ['players', 'movements', 'clubs', 'roster'].includes(t);
-            tabBtn.classList.toggle('hidden', hide);
-          }
-        });
+        const target = btn.dataset.bnav;
+        if (target === 'more') setMoreSheetOpen(true);
+        else switchTab(target);
       });
     });
+
+    if (el('more-sheet-scrim')) {
+      el('more-sheet-scrim').addEventListener('click', () => setMoreSheetOpen(false));
+    }
 
     if (el('btn-import-players')) el('btn-import-players').addEventListener('click', openImportModal);
     if (el('import-csv-file')) {
@@ -3698,29 +3908,6 @@
       document.body.classList.remove('printing-academy-roster');
     });
 
-    // أزرار الشريط السريع للهاتف
-    if (el('fab-quick-add-player')) {
-      el('fab-quick-add-player').addEventListener('click', () => {
-        switchTab('players');
-        openPlayerModal();
-      });
-    }
-    if (el('fab-quick-add-academy-player')) {
-      el('fab-quick-add-academy-player').addEventListener('click', () => {
-        switchTab('academy-players');
-        openAcademyPlayerModal();
-      });
-    }
-    if (el('fab-quick-roster')) {
-      el('fab-quick-roster').addEventListener('click', () => {
-        switchTab(state.activeTab.startsWith('academy') ? 'academy-roster' : 'roster');
-      });
-    }
-
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
     });
@@ -3732,6 +3919,8 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+        setMoreSheetOpen(false);
+        closeProfileDropdown();
       }
     });
 

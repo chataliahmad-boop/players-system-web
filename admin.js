@@ -34,6 +34,21 @@
   const MAX_LOGO_DATA_URL_BYTES = 250 * 1024;
   const BRANDING_CACHE_KEY = 'pfa_cached_branding_v1';
 
+  // --- تبويبات الإعدادات الفرعية الـ 5 ---
+  function switchSettingsSubtab(tabName = 'users') {
+    const formTabs = new Set(['general', 'clubs-age', 'academies-age']);
+    document.querySelectorAll('.settings-subtab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.settingsTab === tabName);
+    });
+    document.querySelectorAll('.settings-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.id === `settings-pane-${tabName}`);
+    });
+    const form = el('settings-form');
+    if (form) {
+      form.classList.toggle('hidden', !formTabs.has(tabName));
+    }
+  }
+
   function parseList(text) {
     return Array.from(
       new Set(
@@ -345,7 +360,7 @@
       return showToast('لديك تعديلات غير محفوظة في فئات الأكاديميات — اضغط «حفظ الإعدادات» أولاً.', 'warning');
     }
 
-    if (!window.confirm('سيتم تحديث الفئة العمرية لجميع لاعبي الأكاديميات (2010 فما فوق). هل تريد المتابعة؟')) return;
+    if (!window.confirm('سيتم تحديث الفئة العمرية لجميع لاعبي الأكاديميات حسب الجدول المحفوظ. هل تريد المتابعة؟')) return;
 
     const btn = el('btn-recalc-academy-categories');
     btn.disabled = true;
@@ -409,8 +424,8 @@
 
     if (s.system_name) {
       document.title = s.system_name;
-      el('auth-system-title').textContent = s.system_name;
-      el('app-system-title').textContent = s.system_name;
+      if (el('auth-system-title')) el('auth-system-title').textContent = s.system_name;
+      if (el('app-system-title')) el('app-system-title').textContent = s.system_name;
     }
 
     const orgEl = el('roster-org-title');
@@ -418,13 +433,16 @@
     const acOrgEl = el('academy-roster-org-title');
     if (acOrgEl) acOrgEl.textContent = s.roster_org_title || '';
 
+    const seasonText = s.season_start_date ? `تاريخ بداية الموسم: ${s.season_start_date}` : '';
     const seasonLabel = el('roster-season-label');
-    if (seasonLabel) {
-      seasonLabel.textContent = s.season_start_date ? `تاريخ بداية الموسم: ${s.season_start_date}` : '';
-    }
+    if (seasonLabel) seasonLabel.textContent = seasonText;
     const acSeasonLabel = el('academy-roster-season-label');
-    if (acSeasonLabel) {
-      acSeasonLabel.textContent = s.season_start_date ? `تاريخ بداية الموسم: ${s.season_start_date}` : '';
+    if (acSeasonLabel) acSeasonLabel.textContent = seasonText;
+    if (el('sidebar-season-label')) {
+      el('sidebar-season-label').textContent = s.season_start_date ? `موسم يبدأ: ${s.season_start_date}` : 'الموسم الحالي';
+    }
+    if (el('home-season-badge')) {
+      el('home-season-badge').textContent = s.season_start_date ? `موسم يبدأ: ${s.season_start_date}` : 'الموسم الحالي';
     }
 
     const sigRightText = s.signature_right || 'توقيع أمين السر';
@@ -451,7 +469,7 @@
       const size = Number(s.default_page_size);
       state.playersPageSize = size;
       state.academyPlayersPageSize = size;
-      el('player-page-size').value = String(size);
+      if (el('player-page-size')) el('player-page-size').value = String(size);
       if (el('academy-player-page-size')) el('academy-player-page-size').value = String(size);
     }
   }
@@ -505,19 +523,27 @@
 
     const rawIdLen = Number(el('s-national-id-length').value);
     if (!Number.isInteger(rawIdLen) || rawIdLen < 1 || rawIdLen > 30) {
+      switchSettingsSubtab('general');
       showToast('طول رقم الهوية يجب أن يكون رقماً صحيحاً بين 1 و30.', 'warning');
       el('s-national-id-length').focus();
       return;
     }
 
     const ageCheck = validateAgeCategories(readAgeCategoriesFromDom('age-categories-tbody'));
-    if (ageCheck.error) return showToast(ageCheck.error, 'warning');
+    if (ageCheck.error) {
+      switchSettingsSubtab('clubs-age');
+      return showToast(ageCheck.error, 'warning');
+    }
 
     const academyAgeCheck = validateAgeCategories(readAgeCategoriesFromDom('academy-age-categories-tbody'));
-    if (academyAgeCheck.error) return showToast(academyAgeCheck.error, 'warning');
+    if (academyAgeCheck.error) {
+      switchSettingsSubtab('academies-age');
+      return showToast(academyAgeCheck.error, 'warning');
+    }
 
     const logoUrl = el('s-logo-url') ? el('s-logo-url').value.trim() : '';
     if (logoUrl && !isSafeLogoUrl(logoUrl)) {
+      switchSettingsSubtab('general');
       showToast('رابط الشعار غير صالح أو حجم الصورة المضمّنة يتجاوز الحد المسموح (250KB).', 'warning');
       el('s-logo-url').focus();
       return;
@@ -590,12 +616,12 @@
         const roleText = u.has_profile ? (app.ROLE_LABELS[u.role] || u.role) : '-';
         return `
           <tr>
-            <td><strong>${escapeHtml(u.full_name || '—')}</strong>${isSelf ? ' <span class="badge badge-neutral">أنت</span>' : ''}</td>
-            <td dir="ltr">${escapeHtml(u.email || u.id.slice(0, 8))}</td>
-            <td>${escapeHtml(roleText)}</td>
-            <td>${statusHtml}</td>
-            <td>${escapeHtml(formatDateTime(u.created_at))}</td>
-            <td>
+            <td class="cell-primary"><strong>${escapeHtml(u.full_name || '—')}</strong>${isSelf ? ' <span class="badge badge-neutral">أنت</span>' : ''}</td>
+            <td data-label="البريد الإلكتروني" dir="ltr">${escapeHtml(u.email || u.id.slice(0, 8))}</td>
+            <td data-label="الدور">${escapeHtml(roleText)}</td>
+            <td data-label="الحالة">${statusHtml}</td>
+            <td data-label="تاريخ الإنشاء">${escapeHtml(formatDateTime(u.created_at))}</td>
+            <td data-label="إجراء">
               <button type="button" class="btn btn-outline btn-sm" data-action="edit-user" data-id="${escapeHtml(u.id)}">
                 ${u.has_profile ? 'تعديل الصلاحية' : 'تفعيل وتعيين دور'}
               </button>
@@ -649,7 +675,9 @@
 
       if (isSelf) {
         state.profile.full_name = fullName;
-        el('user-name').textContent = fullName;
+        if (el('user-name')) el('user-name').textContent = fullName;
+        if (el('profile-menu-name')) el('profile-menu-name').textContent = fullName;
+        if (el('avatar-initial')) el('avatar-initial').textContent = fullName.trim().charAt(0) || 'م';
       }
 
       closeModal('user-role-modal');
@@ -753,6 +781,10 @@
       favicon.dataset.defaultHref = favicon.getAttribute('href') || './favicon.ico';
     }
 
+    document.querySelectorAll('.settings-subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchSettingsSubtab(btn.dataset.settingsTab));
+    });
+
     const notifBtn = el('btn-admin-notif');
     const notifDropdown = el('admin-notif-dropdown');
     if (notifBtn && notifDropdown) {
@@ -776,6 +808,7 @@
       el('notif-item-users').addEventListener('click', () => {
         closeNotifDropdown();
         if (typeof app.switchTab === 'function') app.switchTab('settings');
+        switchSettingsSubtab('users');
       });
     }
     if (el('notif-item-movements')) {
@@ -840,7 +873,7 @@
     }
     if (el('btn-recalc-categories')) el('btn-recalc-categories').addEventListener('click', recalculateAllCategories);
 
-    // فئات الأكاديميات (2010+)
+    // فئات الأكاديميات
     if (el('btn-add-academy-age-cat')) {
       el('btn-add-academy-age-cat').addEventListener('click', () => {
         const rows = readAgeCategoriesFromDom('academy-age-categories-tbody');
@@ -879,7 +912,7 @@
     }
     if (el('user-role-form')) el('user-role-form').addEventListener('submit', saveUserRole);
 
-    // النسخ الاحتياطي CSV (الأندية + الأكاديميات + السجل)
+    // النسخ الاحتياطي CSV
     if (el('btn-backup-players')) el('btn-backup-players').addEventListener('click', app.exportAllPlayersCsv);
     if (el('btn-backup-movements')) el('btn-backup-movements').addEventListener('click', app.exportAllMovementsCsv);
     if (el('btn-backup-clubs')) el('btn-backup-clubs').addEventListener('click', exportClubsCsv);
@@ -896,6 +929,7 @@
     loadSettingsTab,
     loadUsers,
     loadAdminNotifications,
-    applyBrandingLogo
+    applyBrandingLogo,
+    switchSettingsSubtab
   };
 })();
