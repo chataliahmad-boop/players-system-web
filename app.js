@@ -2,6 +2,7 @@
   'use strict';
 
   const BRANDING_CACHE_KEY = 'pfa_cached_branding_v1';
+  const THEME_STORAGE_KEY = 'pfa_theme_v1';
 
   const initialHashParams = new URLSearchParams(
     window.location.hash ? window.location.hash.slice(1) : ''
@@ -64,6 +65,13 @@
     settings: 'إعدادات النظام'
   };
 
+  const ALLOWED_SORT_COLS = {
+    players: new Set(['id', 'player_code', 'full_name', 'national_id', 'birth_date', 'registered_category', 'division', 'current_club_id']),
+    movements: new Set(['id', 'movement_date', 'player_name', 'movement_type', 'status']),
+    'academy-players': new Set(['id', 'player_code', 'full_name', 'national_id', 'birth_date', 'registered_category', 'current_academy_id']),
+    'academy-movements': new Set(['id', 'movement_date', 'player_name', 'movement_type', 'status'])
+  };
+
   const state = {
     session: null,
     profile: null,
@@ -95,6 +103,12 @@
     auditPageSize: 25,
     auditTotal: 0,
     auditRows: new Map(),
+    sort: {
+      players: { col: 'id', asc: false },
+      movements: { col: 'movement_date', asc: false },
+      'academy-players': { col: 'id', asc: false },
+      'academy-movements': { col: 'movement_date', asc: false }
+    },
     rosterRows: [],
     rosterClubName: '',
     rosterIncludeClub: false,
@@ -103,6 +117,8 @@
     academyRosterIncludeName: false,
     selectedMovementPlayer: null,
     selectedAcademyMovementPlayer: null,
+    currentDetailAcademyPlayerId: null,
+    importTrack: 'clubs',
     importReadyRows: [],
     realtimeChannel: null,
     refreshTimer: null,
@@ -185,6 +201,15 @@
         ? `and(${tokens.map((t) => `player_name.ilike.%${t}%`).join(',')})`
         : `player_name.ilike.%${clean}%`;
     return canEdit() ? `${nameExpr},national_id.ilike.%${clean}%` : nameExpr;
+  }
+
+  function applyCombinedOrFilter(query, searchOr, extraOr) {
+    if (searchOr && extraOr) {
+      return query.or(`and(or(${searchOr}),or(${extraOr}))`);
+    }
+    if (searchOr) return query.or(searchOr);
+    if (extraOr) return query.or(extraOr);
+    return query;
   }
 
   function todayIso() {
@@ -452,6 +477,147 @@
     };
     input.addEventListener('input', update);
     input.addEventListener('change', update);
+  }
+
+  // --- الوضع الداكن / الفاتح اليدوي ---
+  function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    if (isDark) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+    } catch {}
+    const iconUse = el('theme-toggle-icon') && el('theme-toggle-icon').querySelector('use');
+    if (iconUse) {
+      iconUse.setAttribute('href', isDark ? '#i-sun' : '#i-moon');
+    }
+    const btn = el('btn-theme-toggle');
+    if (btn) {
+      btn.title = isDark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن';
+      btn.setAttribute('aria-label', btn.title);
+    }
+  }
+
+  function initTheme() {
+    let saved = 'light';
+    try {
+      if (localStorage.getItem(THEME_STORAGE_KEY) === 'dark') saved = 'dark';
+    } catch {}
+    applyTheme(saved);
+  }
+
+  function toggleTheme() {
+    const currentlyDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    applyTheme(currentlyDark ? 'light' : 'dark');
+  }
+
+  // --- توليد كود لاعب تلقائياً (PFA-YYYY-XXXX) ---
+  async function generateUniquePlayerCode(inputId, btnId) {
+    const input = el(inputId);
+    if (!input) return;
+    const btn = btnId ? el(btnId) : null;
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '...';
+    }
+
+    try {
+      const year = new Date().getFullYear();
+      const prefix = `PFA-${year}-`;
+      let nextNum = 1;
+
+      if (db) {
+        const [clubRes, acRes] = await Promise.all([
+          db.from('players').select('player_code').like('player_code', `${prefix}%`).order('player_code', { ascending: false }).limit(25),
+          db.from('academy_players').select('player_code').like('player_code', `${prefix}%`).order('player_code', { ascending: false }).limit(25)
+        ]);
+
+        const allCodes = [
+          ...((clubRes.data || []).map((r) => r.player_code)),
+          ...((acRes.data || []).map((r) => r.player_code))
+        ];
+
+        const re = new RegExp(`^PFA-${year}-(\\d+)$`);
+        let maxNum = 0;
+        allCodes.forEach((code) => {
+          const m = re.exec(String(code || '').trim());
+          if (m) {
+            const n = Number(m[1]);
+            if (n > maxNum) maxNum = n;
+          }
+        });
+        nextNum = maxNum + 1;
+
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const candidate = `${prefix}${String(nextNum).padStart(4, '0')}`;
+          const [c1, c2] = await Promise.all([
+            db.from('players').select('id').eq('player_code', candidate).maybeSingle(),
+            db.from('academy_players').select('id').eq('player_code', candidate).maybeSingle()
+          ]);
+          if (!c1.data && !c2.data) {
+            input.value = candidate;
+            showToast(`تم توليد كود اللاعب: ${candidate}`, 'success');
+            return;
+          }
+          nextNum = Math.floor(1000 + Math.random() * 9000);
+        }
+      }
+
+      const fallback = `${prefix}${String(Math.floor(1000 + Math.random() * 9000))}`;
+      input.value = fallback;
+      showToast(`تم توليد كود اللاعب: ${fallback}`, 'success');
+    } catch (err) {
+      showToast(formatDbError(err, 'تعذّر توليد كود اللاعب'), 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText || 'توليد';
+      }
+    }
+  }
+
+  // --- الترتيب التفاعلي لأعمدة الجداول ---
+  function updateSortHeaders(tableKey) {
+    const s = state.sort[tableKey];
+    if (!s) return;
+    document.querySelectorAll(`th.sortable-th[data-sort-table="${tableKey}"]`).forEach((th) => {
+      th.classList.remove('sort-asc', 'sort-desc');
+      if (th.dataset.sortCol === s.col) {
+        th.classList.add(s.asc ? 'sort-asc' : 'sort-desc');
+      }
+    });
+  }
+
+  function toggleTableSort(tableKey, col) {
+    if (!ALLOWED_SORT_COLS[tableKey] || !ALLOWED_SORT_COLS[tableKey].has(col)) return;
+    if (col === 'national_id' && !canEdit()) return;
+
+    const current = state.sort[tableKey];
+    if (current.col === col) {
+      current.asc = !current.asc;
+    } else {
+      current.col = col;
+      current.asc = !(col === 'movement_date' || col === 'birth_date');
+    }
+    updateSortHeaders(tableKey);
+
+    if (tableKey === 'players') {
+      state.playersPage = 1;
+      loadPlayers();
+    } else if (tableKey === 'movements') {
+      state.movementsPage = 1;
+      loadMovements();
+    } else if (tableKey === 'academy-players') {
+      state.academyPlayersPage = 1;
+      loadAcademyPlayers();
+    } else if (tableKey === 'academy-movements') {
+      state.academyMovementsPage = 1;
+      loadAcademyMovements();
+    }
   }
 
   function showToast(message, type = 'info') {
@@ -1142,6 +1308,38 @@
     }
   }
 
+  async function loadHomeMissingStats() {
+    if (!canEdit()) return;
+    try {
+      const [birthRes, catRes, codeRes, clubRes] = await Promise.all([
+        db.from('players').select('id', { count: 'exact', head: true }).is('birth_date', null),
+        db.from('players').select('id', { count: 'exact', head: true }).or('registered_category.is.null,registered_category.eq.""'),
+        db.from('players').select('id', { count: 'exact', head: true }).or('player_code.is.null,player_code.eq.""'),
+        db.from('players').select('id', { count: 'exact', head: true }).is('current_club_id', null)
+      ]);
+
+      const missBirth = birthRes.error ? 0 : (birthRes.count ?? 0);
+      const missCat = catRes.error ? 0 : (catRes.count ?? 0);
+      const missCode = codeRes.error ? 0 : (codeRes.count ?? 0);
+      const missClub = clubRes.error ? 0 : (clubRes.count ?? 0);
+
+      if (el('miss-birth-count')) el('miss-birth-count').textContent = String(missBirth);
+      if (el('miss-cat-count')) el('miss-cat-count').textContent = String(missCat);
+      if (el('miss-code-count')) el('miss-code-count').textContent = String(missCode);
+      if (el('miss-club-count')) el('miss-club-count').textContent = String(missClub);
+
+      const summary = el('home-missing-summary');
+      if (summary) {
+        const totalIssues = missBirth + missCat + missCode + missClub;
+        summary.textContent = totalIssues === 0
+          ? 'ممتاز! جميع بيانات لاعبي الأندية مكتملة.'
+          : 'اضغط على أي تصنيف للانتقال مباشرةً للسجلات الناقصة واستكمالها.';
+      }
+    } catch (err) {
+      console.warn('loadHomeMissingStats failed:', err);
+    }
+  }
+
   async function loadHomeDashboard() {
     const [acCountRes, acMovCountRes, recentRes] = await Promise.all([
       db.from('academies').select('id', { count: 'exact', head: true }).eq('is_active', true),
@@ -1166,6 +1364,8 @@
     const seasonText = start ? `موسم يبدأ: ${start}` : 'الموسم الحالي';
     if (el('home-season-badge')) el('home-season-badge').textContent = seasonText;
     if (el('sidebar-season-label')) el('sidebar-season-label').textContent = seasonText;
+
+    if (canEdit()) loadHomeMissingStats();
 
     const tbody = el('home-recent-tbody');
     if (!tbody) return;
@@ -1246,6 +1446,7 @@
     keepVal('p-previous-club', `<option value="">لا يوجد</option>${allOptions}`);
     keepVal('m-from-club', `<option value="">لا يوجد</option>${allOptions}`);
     keepVal('m-to-club', `<option value="">لا يوجد</option>${activeOptions}`);
+    keepVal('pr-club', `<option value="">— اختر النادي —</option>${activeOptions}`);
 
     syncRosterDivisionFromClub();
   }
@@ -1481,7 +1682,6 @@
   function buildAcademyPlayersQuery(selectCols, options = {}) {
     let query = db.from('academy_players').select(selectCols, options);
     const orExpr = buildSmartSearchOr(el('academy-player-search').value);
-    if (orExpr) query = query.or(orExpr);
 
     const acFilter = el('academy-player-filter').value;
     if (acFilter === '__none__') query = query.is('current_academy_id', null);
@@ -1490,6 +1690,21 @@
     const catFilter = el('academy-player-category-filter') ? el('academy-player-category-filter').value : '';
     if (catFilter) query = query.eq('registered_category', catFilter);
 
+    const missFilter = canEdit() && el('academy-player-missing-filter') ? el('academy-player-missing-filter').value : '';
+    let missingOr = '';
+    if (missFilter === 'birth_date') {
+      query = query.is('birth_date', null);
+    } else if (missFilter === 'current_academy_id') {
+      query = query.is('current_academy_id', null);
+    } else if (missFilter === 'registered_category') {
+      missingOr = 'registered_category.is.null,registered_category.eq.""';
+    } else if (missFilter === 'player_code') {
+      missingOr = 'player_code.is.null,player_code.eq.""';
+    } else if (missFilter === 'any') {
+      missingOr = 'birth_date.is.null,registered_category.is.null,registered_category.eq."",player_code.is.null,player_code.eq."",current_academy_id.is.null';
+    }
+
+    query = applyCombinedOrFilter(query, orExpr, missingOr);
     return query;
   }
 
@@ -1497,13 +1712,18 @@
     const pageSize = state.academyPlayersPageSize;
     const from = (state.academyPlayersPage - 1) * pageSize;
     const to = from + pageSize - 1;
+    const sortCfg = state.sort['academy-players'];
 
-    const { data, count, error } = await buildAcademyPlayersQuery(
+    let q = buildAcademyPlayersQuery(
       'id, player_code, national_id, full_name, birth_date, registered_category, current_academy_id, previous_academy_id, notes, row_version',
       { count: 'exact' }
-    )
-      .order('id', { ascending: false })
-      .range(from, to);
+    ).order(sortCfg.col, { ascending: sortCfg.asc, nullsFirst: false });
+
+    if (sortCfg.col !== 'id') {
+      q = q.order('id', { ascending: false });
+    }
+
+    const { data, count, error } = await q.range(from, to);
 
     if (error) {
       showToast(formatDbError(error, 'تعذّر تحميل لاعبي الأكاديميات'), 'error');
@@ -1540,6 +1760,7 @@
             ${canEdit() ? `
               <td data-label="إجراءات">
                 <div class="row-actions">
+                  <button type="button" class="btn btn-promote btn-sm" data-action="promote-academy-player" data-id="${p.id}">ترفيع لنادٍ</button>
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-academy-player" data-id="${p.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-academy-player" data-id="${p.id}">حذف</button>` : ''}
                 </div>
@@ -1557,6 +1778,7 @@
 
   function openAcademyPlayerModal(player = null) {
     el('academy-player-form').reset();
+    if (el('academy-duplicate-alert')) el('academy-duplicate-alert').classList.add('hidden');
     if (el('ap-category-hint')) el('ap-category-hint').textContent = '';
 
     const expectedLen = getNationalIdLength();
@@ -1588,6 +1810,79 @@
       el('ap-row-version').value = '';
     }
     openModal('academy-player-modal');
+  }
+
+  async function checkDuplicateAcademyPlayer() {
+    const editingId = el('ap-id').value ? Number(el('ap-id').value) : null;
+    const natId = el('ap-national-id').value.trim();
+    const normName = normalizeArabic(el('ap-full-name').value);
+    const alertBox = el('academy-duplicate-alert');
+    if (!alertBox) return;
+    const expectedLen = getNationalIdLength();
+    const strictId = state.settings ? state.settings.academy_strict_id_length !== false : true;
+
+    if (!natId && normName.length < 3) {
+      alertBox.className = 'alert alert-warning';
+      alertBox.textContent = 'أدخل رقم الهوية أو 3 أحرف من الاسم على الأقل لإجراء الفحص.';
+      alertBox.classList.remove('hidden');
+      return;
+    }
+
+    const warnings = [];
+    let isDanger = false;
+
+    if (natId) {
+      if (strictId && natId.length !== expectedLen) {
+        warnings.push(`تنبيه: طول رقم الهوية (${natId.length}) لا يطابق الطول المعتمد في الإعدادات (${formatIdLengthLabel(expectedLen)}).`);
+      }
+      let qAc = db.from('academy_players').select('id, full_name, national_id, current_academy_id').eq('national_id', natId);
+      if (editingId) qAc = qAc.neq('id', editingId);
+
+      const [acRes, clubRes] = await Promise.all([
+        qAc.limit(3),
+        db.from('players').select('id, full_name, national_id, current_club_id').eq('national_id', natId).limit(3)
+      ]);
+
+      if (acRes.data && acRes.data.length) {
+        isDanger = true;
+        warnings.push(`رقم الهوية مكرّر في الأكاديميات للاعب: ${acRes.data[0].full_name} (${academyName(acRes.data[0].current_academy_id)})`);
+      }
+      if (clubRes.data && clubRes.data.length) {
+        warnings.push(`تكرار متقاطع: رقم الهوية مسجّل أيضاً في مسار الأندية للاعب ${clubRes.data[0].full_name} (${clubName(clubRes.data[0].current_club_id)})`);
+      }
+    }
+
+    if (normName.length >= 3) {
+      const cleanNorm = sanitizeFilter(normName);
+      let qAcName = db
+        .from('academy_players')
+        .select('id, full_name, national_id, current_academy_id')
+        .ilike('normalized_name', `%${cleanNorm}%`);
+      if (editingId) qAcName = qAcName.neq('id', editingId);
+
+      const [acNameRes, clubNameRes] = await Promise.all([
+        qAcName.limit(5),
+        db.from('players').select('id, full_name, national_id, current_club_id').ilike('normalized_name', `%${cleanNorm}%`).limit(3)
+      ]);
+
+      if (acNameRes.data && acNameRes.data.length) {
+        const list = acNameRes.data.map((d) => `${d.full_name} (${d.national_id} — ${academyName(d.current_academy_id)})`).join(' | ');
+        warnings.push(`أسماء مشابهة في الأكاديميات: ${list}`);
+      }
+      if (clubNameRes.data && clubNameRes.data.length) {
+        const list = clubNameRes.data.map((d) => `${d.full_name} (${d.national_id} — ${clubName(d.current_club_id)})`).join(' | ');
+        warnings.push(`أسماء مشابهة في مسار الأندية: ${list}`);
+      }
+    }
+
+    if (warnings.length) {
+      alertBox.className = `alert ${isDanger ? 'alert-danger' : 'alert-warning'}`;
+      alertBox.textContent = warnings.join(' • ');
+    } else {
+      alertBox.className = 'alert alert-success';
+      alertBox.textContent = 'لا يوجد تكرار في رقم الهوية أو تشابه واضح في مساري الأكاديميات والأندية.';
+    }
+    alertBox.classList.remove('hidden');
   }
 
   async function saveAcademyPlayer(e) {
@@ -1666,9 +1961,157 @@
     await loadStats();
   }
 
+  // --- ترفيع لاعب من أكاديمية إلى نادٍ ---
+  async function openPromoteModal(academyPlayerId) {
+    if (!canEdit()) return;
+    const p = state.academyPlayersRows.get(Number(academyPlayerId));
+    if (!p) return;
+
+    el('promote-player-form').reset();
+    el('pr-academy-player-id').value = p.id;
+    el('pr-date').value = todayIso();
+    el('pr-record-club-mov').checked = true;
+    el('pr-release-academy').checked = Boolean(p.current_academy_id);
+
+    const fromAcLabel = p.current_academy_id ? academyName(p.current_academy_id) : 'بدون أكاديمية';
+    el('pr-player-summary').textContent = `اللاعب: ${p.full_name} • الهوية: ${p.national_id} • الميلاد: ${p.birth_date || 'غير محدد'} • الأكاديمية الحالية: ${fromAcLabel}`;
+    el('pr-notes').value = p.current_academy_id ? `ترفيع من أكاديمية: ${fromAcLabel}` : 'ترفيع من مسار الأكاديميات';
+
+    const matchedCat = p.birth_date ? findCategoryByBirthDate(p.birth_date) : null;
+    if (matchedCat) {
+      el('pr-category').value = matchedCat.name;
+      el('pr-category-hint').textContent = `تلقائياً حسب فئات الأندية (${matchedCat.from_year}–${matchedCat.to_year}).`;
+    } else {
+      el('pr-category').value = p.registered_category || '';
+      el('pr-category-hint').textContent = 'يمكنك تعديل فئة النادي يدوياً إذا لزم الأمر.';
+    }
+
+    el('pr-player-code').value = p.player_code || '';
+    const dupBox = el('pr-duplicate-alert');
+    dupBox.classList.add('hidden');
+    el('pr-save-btn').disabled = false;
+
+    openModal('promote-player-modal');
+
+    const { data: existingClubPlayer } = await db
+      .from('players')
+      .select('id, full_name, current_club_id')
+      .eq('national_id', p.national_id)
+      .maybeSingle();
+
+    if (existingClubPlayer) {
+      dupBox.textContent = `تنبيه: رقم الهوية (${p.national_id}) مسجّل مسبقاً في مسار الأندية للاعب «${existingClubPlayer.full_name}» (${clubName(existingClubPlayer.current_club_id)}). لا يمكن إنشاء سجل مكرر.`;
+      dupBox.classList.remove('hidden');
+      el('pr-save-btn').disabled = true;
+    }
+  }
+
+  async function submitPromotePlayer(e) {
+    e.preventDefault();
+    if (!canEdit()) return;
+
+    const acPlayerId = Number(el('pr-academy-player-id').value);
+    const p = state.academyPlayersRows.get(acPlayerId);
+    if (!p) return;
+
+    const clubId = el('pr-club').value ? Number(el('pr-club').value) : null;
+    if (!clubId) {
+      showToast('اختر النادي الجديد أولاً', 'warning');
+      el('pr-club').focus();
+      return;
+    }
+
+    const expectedLen = getNationalIdLength();
+    if (String(p.national_id || '').trim().length !== expectedLen) {
+      showToast(`رقم هوية اللاعب لا يطابق الطول المعتمد للأندية (${formatIdLengthLabel(expectedLen)}) — عدّل بياناته أولاً.`, 'error');
+      return;
+    }
+
+    const promoteDate = el('pr-date').value || todayIso();
+    const division = el('pr-division').value.trim() || null;
+    const category = el('pr-category').value.trim() || null;
+    const playerCode = el('pr-player-code').value.trim() || null;
+    const notes = el('pr-notes').value.trim() || null;
+    const recordClubMov = el('pr-record-club-mov').checked;
+    const releaseAcademy = el('pr-release-academy').checked;
+
+    const btn = el('pr-save-btn');
+    btn.disabled = true;
+    try {
+      const { data: insertedClubPlayer, error: insErr } = await db
+        .from('players')
+        .insert({
+          national_id: p.national_id,
+          player_code: playerCode,
+          full_name: p.full_name,
+          birth_date: p.birth_date || null,
+          registered_category: category,
+          division,
+          current_club_id: clubId,
+          previous_club_id: null,
+          notes
+        })
+        .select('id')
+        .single();
+
+      if (insErr) throw insErr;
+
+      if (recordClubMov) {
+        const { error: movErr } = await db.from('movements').insert({
+          movement_date: promoteDate,
+          player_id: insertedClubPlayer.id,
+          national_id: p.national_id,
+          player_name: p.full_name,
+          movement_type: 'تسجيل جديد',
+          from_club_id: null,
+          to_club_id: clubId,
+          status: 'معتمد',
+          notes
+        });
+        if (movErr) console.warn('Promote club movement warning:', movErr);
+      }
+
+      if (releaseAcademy) {
+        const prevAcId = p.current_academy_id || null;
+        const { error: relErr } = await db
+          .from('academy_players')
+          .update({
+            previous_academy_id: prevAcId,
+            current_academy_id: null
+          })
+          .eq('id', p.id)
+          .eq('row_version', p.row_version);
+
+        if (relErr) console.warn('Release academy player warning:', relErr);
+
+        const { error: acMovErr } = await db.from('academy_movements').insert({
+          movement_date: promoteDate,
+          player_id: p.id,
+          national_id: p.national_id,
+          player_name: p.full_name,
+          movement_type: 'تحرير',
+          from_academy_id: prevAcId,
+          to_academy_id: null,
+          status: 'معتمد',
+          notes: `تم الترفيع إلى نادي: ${clubName(clubId)}`
+        });
+        if (acMovErr) console.warn('Promote academy release movement warning:', acMovErr);
+      }
+
+      closeModal('promote-player-modal');
+      showToast(`تم ترفيع «${p.full_name}» إلى نادي «${clubName(clubId)}» بنجاح`, 'success');
+      await Promise.all([loadAcademyPlayers(), loadStats()]);
+    } catch (err) {
+      showToast(formatDbError(err, 'تعذّر إتمام الترفيع'), 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function openAcademyPlayerDetailModal(playerId) {
     const p = state.academyPlayersRows.get(Number(playerId));
     if (!p) return;
+    state.currentDetailAcademyPlayerId = p.id;
 
     el('academy-player-detail-title').textContent = `بطاقة لاعب أكاديمية: ${p.full_name}`;
     if (el('apd-print-date')) el('apd-print-date').textContent = todayIso();
@@ -1772,11 +2215,61 @@
     }
   }
 
+  // --- إشعار الحركة الرسمي للطباعة (الأندية والأكاديميات) ---
+  function openMovementNoticeModal(track, movId) {
+    const m = track === 'academies'
+      ? state.academyMovementsRows.get(Number(movId))
+      : state.movementsRows.get(Number(movId));
+    if (!m) return;
+
+    const isAcad = track === 'academies';
+    const entityLabel = isAcad ? 'الأكاديمية' : 'النادي';
+    const fromLabel = isAcad ? academyName(m.from_academy_id) : clubName(m.from_club_id);
+    const toLabel = isAcad ? academyName(m.to_academy_id) : clubName(m.to_club_id);
+
+    if (el('mn-print-date')) el('mn-print-date').textContent = todayIso();
+    if (el('mn-doc-type')) {
+      el('mn-doc-type').textContent = isAcad
+        ? `إشعار ${m.movement_type} رسمي — مسار الأكاديميات`
+        : `إشعار ${m.movement_type} رسمي`;
+    }
+    if (el('mn-modal-title')) el('mn-modal-title').textContent = `إشعار ${m.movement_type} لاعب`;
+    if (el('mn-body-text')) {
+      el('mn-body-text').textContent = `تشهد دائرة شؤون اللاعبين في الاتحاد الفلسطيني لكرة القدم – غزة بأنه تم تسجيل واعتماد حركة «${m.movement_type}» للاعب ${m.player_name} بتاريخ ${m.movement_date}، وذلك وفق البيانات الرسمية المعتمدة أدناه:`;
+    }
+
+    const fields = [
+      ['الاسم الكامل للاعب', m.player_name],
+      ['رقم الهوية', formatNationalIdForDisplay(m.national_id)],
+      ['رقم الحركة المرجعي', `#${m.id}`],
+      ['نوع الحركة', m.movement_type],
+      ['تاريخ الحركة', m.movement_date],
+      ['حالة الحركة', m.status],
+      [`من ${entityLabel}`, fromLabel],
+      [`إلى ${entityLabel}`, toLabel],
+      ['ملاحظات', m.notes || '-']
+    ];
+
+    if (el('mn-info-grid')) {
+      el('mn-info-grid').innerHTML = fields
+        .map(([label, val]) => `
+          <div class="detail-item">
+            <span>${escapeHtml(label)}</span>
+            <strong>${escapeHtml(val)}</strong>
+          </div>
+        `)
+        .join('');
+    }
+
+    openModal('movement-notice-modal');
+  }
+
   // --- حركات الأكاديميات ---
   async function loadAcademyMovements() {
     const pageSize = state.academyMovementsPageSize;
     const from = (state.academyMovementsPage - 1) * pageSize;
     const to = from + pageSize - 1;
+    const sortCfg = state.sort['academy-movements'];
 
     let query = db
       .from('academy_movements')
@@ -1789,10 +2282,10 @@
     const statusVal = el('academy-movement-status-filter').value;
     if (statusVal) query = query.eq('status', statusVal);
 
-    const { data, count, error } = await query
-      .order('movement_date', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, to);
+    query = query.order(sortCfg.col, { ascending: sortCfg.asc, nullsFirst: false });
+    if (sortCfg.col !== 'id') query = query.order('id', { ascending: false });
+
+    const { data, count, error } = await query.range(from, to);
 
     if (error) {
       showToast(formatDbError(error, 'تعذّر تحميل حركات الأكاديميات'), 'error');
@@ -1828,6 +2321,7 @@
             ${canEdit() ? `
               <td data-label="إجراءات">
                 <div class="row-actions">
+                  ${m.status === 'معتمد' ? `<button type="button" class="btn btn-outline btn-sm" data-action="print-academy-notice" data-id="${m.id}">إشعار</button>` : ''}
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-academy-movement" data-id="${m.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-academy-movement" data-id="${m.id}">حذف</button>` : ''}
                 </div>
@@ -2213,7 +2707,6 @@
   function buildPlayersQuery(selectCols, options = {}) {
     let query = db.from('players').select(selectCols, options);
     const orExpr = buildSmartSearchOr(el('player-search').value);
-    if (orExpr) query = query.or(orExpr);
 
     const clubFilter = el('player-club-filter').value;
     if (clubFilter === '__none__') query = query.is('current_club_id', null);
@@ -2225,6 +2718,21 @@
     const catFilter = el('player-category-filter') ? el('player-category-filter').value : '';
     if (catFilter) query = query.eq('registered_category', catFilter);
 
+    const missFilter = canEdit() && el('player-missing-filter') ? el('player-missing-filter').value : '';
+    let missingOr = '';
+    if (missFilter === 'birth_date') {
+      query = query.is('birth_date', null);
+    } else if (missFilter === 'current_club_id') {
+      query = query.is('current_club_id', null);
+    } else if (missFilter === 'registered_category') {
+      missingOr = 'registered_category.is.null,registered_category.eq.""';
+    } else if (missFilter === 'player_code') {
+      missingOr = 'player_code.is.null,player_code.eq.""';
+    } else if (missFilter === 'any') {
+      missingOr = 'birth_date.is.null,registered_category.is.null,registered_category.eq."",player_code.is.null,player_code.eq."",current_club_id.is.null';
+    }
+
+    query = applyCombinedOrFilter(query, orExpr, missingOr);
     return query;
   }
 
@@ -2232,13 +2740,18 @@
     const pageSize = state.playersPageSize;
     const from = (state.playersPage - 1) * pageSize;
     const to = from + pageSize - 1;
+    const sortCfg = state.sort.players;
 
-    const { data, count, error } = await buildPlayersQuery(
+    let q = buildPlayersQuery(
       'id, player_code, national_id, full_name, birth_date, registered_category, division, current_club_id, previous_club_id, notes, row_version',
       { count: 'exact' }
-    )
-      .order('id', { ascending: false })
-      .range(from, to);
+    ).order(sortCfg.col, { ascending: sortCfg.asc, nullsFirst: false });
+
+    if (sortCfg.col !== 'id') {
+      q = q.order('id', { ascending: false });
+    }
+
+    const { data, count, error } = await q.range(from, to);
 
     if (error) {
       showToast(formatDbError(error, 'تعذّر تحميل اللاعبين'), 'error');
@@ -2349,25 +2862,43 @@
       if (natId.length !== expectedLen) {
         warnings.push(`تنبيه: طول رقم الهوية (${natId.length}) لا يطابق الطول المعتمد في الإعدادات (${formatIdLengthLabel(expectedLen)}).`);
       }
-      let q = db.from('players').select('id, full_name, national_id, current_club_id').eq('national_id', natId);
-      if (editingId) q = q.neq('id', editingId);
-      const { data } = await q.limit(3);
-      if (data && data.length) {
+      let qClub = db.from('players').select('id, full_name, national_id, current_club_id').eq('national_id', natId);
+      if (editingId) qClub = qClub.neq('id', editingId);
+
+      const [clubRes, acRes] = await Promise.all([
+        qClub.limit(3),
+        db.from('academy_players').select('id, full_name, national_id, current_academy_id').eq('national_id', natId).limit(3)
+      ]);
+
+      if (clubRes.data && clubRes.data.length) {
         isDanger = true;
-        warnings.push(`رقم الهوية مكرّر للاعب: ${data[0].full_name} (النادي: ${clubName(data[0].current_club_id)})`);
+        warnings.push(`رقم الهوية مكرّر في الأندية للاعب: ${clubRes.data[0].full_name} (النادي: ${clubName(clubRes.data[0].current_club_id)})`);
+      }
+      if (acRes.data && acRes.data.length) {
+        warnings.push(`تكرار متقاطع: رقم الهوية مسجّل أيضاً في مسار الأكاديميات للاعب ${acRes.data[0].full_name} (${academyName(acRes.data[0].current_academy_id)}) — يمكنك ترفيعه مباشرة من قسم لاعبي الأكاديميات`);
       }
     }
 
     if (normName.length >= 3) {
-      let q = db
+      const cleanNorm = sanitizeFilter(normName);
+      let qClubName = db
         .from('players')
         .select('id, full_name, national_id, current_club_id')
-        .ilike('normalized_name', `%${sanitizeFilter(normName)}%`);
-      if (editingId) q = q.neq('id', editingId);
-      const { data } = await q.limit(5);
-      if (data && data.length) {
-        const list = data.map((d) => `${d.full_name} (${d.national_id} — ${clubName(d.current_club_id)})`).join(' | ');
-        warnings.push(`أسماء مشابهة في السجل: ${list}`);
+        .ilike('normalized_name', `%${cleanNorm}%`);
+      if (editingId) qClubName = qClubName.neq('id', editingId);
+
+      const [clubNameRes, acNameRes] = await Promise.all([
+        qClubName.limit(5),
+        db.from('academy_players').select('id, full_name, national_id, current_academy_id').ilike('normalized_name', `%${cleanNorm}%`).limit(3)
+      ]);
+
+      if (clubNameRes.data && clubNameRes.data.length) {
+        const list = clubNameRes.data.map((d) => `${d.full_name} (${d.national_id} — ${clubName(d.current_club_id)})`).join(' | ');
+        warnings.push(`أسماء مشابهة في الأندية: ${list}`);
+      }
+      if (acNameRes.data && acNameRes.data.length) {
+        const list = acNameRes.data.map((d) => `${d.full_name} (${d.national_id} — ${academyName(d.current_academy_id)})`).join(' | ');
+        warnings.push(`أسماء مشابهة في الأكاديميات: ${list}`);
       }
     }
 
@@ -2376,7 +2907,7 @@
       alertBox.textContent = warnings.join(' • ');
     } else {
       alertBox.className = 'alert alert-success';
-      alertBox.textContent = 'لا يوجد تكرار في رقم الهوية أو تشابه واضح في الاسم.';
+      alertBox.textContent = 'لا يوجد تكرار في رقم الهوية أو تشابه واضح في مساري الأندية والأكاديميات.';
     }
     alertBox.classList.remove('hidden');
   }
@@ -2507,6 +3038,7 @@
     const pageSize = state.movementsPageSize;
     const from = (state.movementsPage - 1) * pageSize;
     const to = from + pageSize - 1;
+    const sortCfg = state.sort.movements;
 
     let query = db
       .from('movements')
@@ -2519,10 +3051,10 @@
     const statusVal = el('movement-status-filter').value;
     if (statusVal) query = query.eq('status', statusVal);
 
-    const { data, count, error } = await query
-      .order('movement_date', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, to);
+    query = query.order(sortCfg.col, { ascending: sortCfg.asc, nullsFirst: false });
+    if (sortCfg.col !== 'id') query = query.order('id', { ascending: false });
+
+    const { data, count, error } = await query.range(from, to);
 
     if (error) {
       showToast(formatDbError(error, 'تعذّر تحميل الحركات'), 'error');
@@ -2558,6 +3090,7 @@
             ${canEdit() ? `
               <td data-label="إجراءات">
                 <div class="row-actions">
+                  ${m.status === 'معتمد' ? `<button type="button" class="btn btn-outline btn-sm" data-action="print-movement-notice" data-id="${m.id}">إشعار</button>` : ''}
                   <button type="button" class="btn btn-outline btn-sm" data-action="edit-movement" data-id="${m.id}">تعديل</button>
                   ${isAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-action="delete-movement" data-id="${m.id}">حذف</button>` : ''}
                 </div>
@@ -2863,13 +3396,11 @@
       divInput.value = club && club.division ? club.division : '';
       divInput.readOnly = true;
       divInput.placeholder = 'غير محددة في النادي';
-      divInput.style.backgroundColor = '#f1f5f3';
       divInput.style.cursor = 'not-allowed';
     } else {
       if (divInput.readOnly) divInput.value = '';
       divInput.readOnly = false;
       divInput.placeholder = 'تصفية بالدرجة (اختياري)...';
-      divInput.style.backgroundColor = '';
       divInput.style.cursor = '';
     }
   }
@@ -3113,7 +3644,7 @@
     openModal('audit-detail-modal');
   }
 
-  // --- استيراد CSV ---
+  // --- استيراد CSV (مسار الأندية + مسار الأكاديميات مع فحص التكرار المتقاطع) ---
   function parseCsvDate(raw) {
     const val = String(raw || '').trim();
     if (!val) return null;
@@ -3129,9 +3660,32 @@
     return state.clubs.find((c) => normalizeArabic(c.name) === norm) || null;
   }
 
-  function openImportModal() {
+  function findAcademyByName(name) {
+    const norm = normalizeArabic(name);
+    if (!norm) return null;
+    return state.academies.find((a) => normalizeArabic(a.name) === norm) || null;
+  }
+
+  function openImportModal(track = 'clubs') {
     if (!isAdmin()) return;
+    state.importTrack = track === 'academies' ? 'academies' : 'clubs';
     state.importReadyRows = [];
+
+    const isAcad = state.importTrack === 'academies';
+    if (el('import-modal-title')) {
+      el('import-modal-title').textContent = isAcad
+        ? 'استيراد لاعبي الأكاديميات من ملف CSV'
+        : 'استيراد لاعبي الأندية من ملف CSV';
+    }
+    if (el('import-csv-text')) {
+      el('import-csv-text').placeholder = isAcad
+        ? 'national_id;full_name;birth_date;current_academy;previous_academy;registered_category;player_code'
+        : 'national_id;full_name;birth_date;current_club;previous_club;division;registered_category';
+    }
+    if (el('import-entity-col-header')) {
+      el('import-entity-col-header').textContent = isAcad ? 'الأكاديمية' : 'النادي';
+    }
+
     el('import-csv-file').value = '';
     el('import-csv-text').value = '';
     el('import-summary-box').classList.add('hidden');
@@ -3148,6 +3702,7 @@
     const previewWrap = el('import-preview-wrap');
     const tbody = el('import-preview-tbody');
     const confirmBtn = el('btn-import-confirm');
+    const isAcad = state.importTrack === 'academies';
 
     state.importReadyRows = [];
     confirmBtn.disabled = true;
@@ -3170,6 +3725,7 @@
 
     const delimiter = lines[0].includes(';') ? ';' : ',';
     const expectedLen = getNationalIdLength();
+    const strictId = isAcad ? (state.settings ? state.settings.academy_strict_id_length !== false : true) : true;
     const startIdx = lines[0].toLowerCase().includes('national_id') ? 1 : 0;
     const parsed = [];
     const seenInBatch = new Set();
@@ -3181,36 +3737,68 @@
       const national_id = cols[0] || '';
       const full_name = cols[1] || '';
       const birth_date = parseCsvDate(cols[2]);
-      const currClubName = cols[3] || '';
-      const prevClubName = cols[4] || '';
-
-      const currClub = findClubByName(currClubName);
-      const prevClub = findClubByName(prevClubName);
-
-      const division = cols[5] || (currClub && currClub.division ? currClub.division : null);
-      const registered_category = cols[6] || (birth_date ? (findCategoryByBirthDate(birth_date)?.name || null) : null);
 
       let status = 'ready';
       let note = '';
-      if (!national_id || !full_name) {
-        status = 'error';
-        note = 'رقم الهوية أو الاسم فارغ';
-      } else if (national_id.length !== expectedLen) {
-        status = 'error';
-        note = `طول الهوية (${national_id.length}) لا يطابق ${expectedLen}`;
-      } else if (seenInBatch.has(national_id)) {
-        status = 'duplicate';
-        note = 'مكرر داخل نفس الملف';
-      } else {
-        seenInBatch.add(national_id);
-        if (currClubName && !currClub) note = `تنبيه: النادي «${currClubName}» غير موجود في الأندية`;
-      }
+      let entityDisplay = '-';
+      let payload = null;
 
-      parsed.push({
-        status,
-        note,
-        clubDisplay: currClub ? currClub.name : (currClubName || '-'),
-        payload: {
+      if (isAcad) {
+        const currAcName = cols[3] || '';
+        const prevAcName = cols[4] || '';
+        const currAc = findAcademyByName(currAcName);
+        const prevAc = findAcademyByName(prevAcName);
+        const registered_category = cols[5] || (birth_date ? (findAcademyCategoryByBirthDate(birth_date)?.name || null) : null);
+        const player_code = cols[6] || null;
+        entityDisplay = currAc ? currAc.name : (currAcName || '-');
+
+        if (!national_id || !full_name) {
+          status = 'error';
+          note = 'رقم الهوية أو الاسم فارغ';
+        } else if (strictId && national_id.length !== expectedLen) {
+          status = 'error';
+          note = `طول الهوية (${national_id.length}) لا يطابق ${expectedLen}`;
+        } else if (seenInBatch.has(national_id)) {
+          status = 'duplicate';
+          note = 'مكرر داخل نفس الملف';
+        } else {
+          seenInBatch.add(national_id);
+          if (currAcName && !currAc) note = `تنبيه: الأكاديمية «${currAcName}» غير موجودة`;
+        }
+
+        payload = {
+          national_id,
+          full_name,
+          birth_date,
+          registered_category,
+          player_code,
+          current_academy_id: currAc ? currAc.id : null,
+          previous_academy_id: prevAc ? prevAc.id : null
+        };
+      } else {
+        const currClubName = cols[3] || '';
+        const prevClubName = cols[4] || '';
+        const currClub = findClubByName(currClubName);
+        const prevClub = findClubByName(prevClubName);
+        const division = cols[5] || (currClub && currClub.division ? currClub.division : null);
+        const registered_category = cols[6] || (birth_date ? (findCategoryByBirthDate(birth_date)?.name || null) : null);
+        entityDisplay = currClub ? currClub.name : (currClubName || '-');
+
+        if (!national_id || !full_name) {
+          status = 'error';
+          note = 'رقم الهوية أو الاسم فارغ';
+        } else if (national_id.length !== expectedLen) {
+          status = 'error';
+          note = `طول الهوية (${national_id.length}) لا يطابق ${expectedLen}`;
+        } else if (seenInBatch.has(national_id)) {
+          status = 'duplicate';
+          note = 'مكرر داخل نفس الملف';
+        } else {
+          seenInBatch.add(national_id);
+          if (currClubName && !currClub) note = `تنبيه: النادي «${currClubName}» غير موجود في الأندية`;
+        }
+
+        payload = {
           national_id,
           full_name,
           birth_date,
@@ -3218,31 +3806,49 @@
           division,
           current_club_id: currClub ? currClub.id : null,
           previous_club_id: prevClub ? prevClub.id : null
-        }
-      });
+        };
+      }
+
+      parsed.push({ status, note, entityDisplay, payload });
     }
 
     const candidateIds = parsed.filter((r) => r.status === 'ready').map((r) => r.payload.national_id);
-    const existingIds = new Set();
+    const sameTable = isAcad ? 'academy_players' : 'players';
+    const otherTable = isAcad ? 'players' : 'academy_players';
+    const otherLabel = isAcad ? 'مسار الأندية' : 'مسار الأكاديميات';
+
+    const existingSameIds = new Set();
+    const existingOtherIds = new Set();
+
     for (let i = 0; i < candidateIds.length; i += 200) {
       const chunk = candidateIds.slice(i, i + 200);
-      const { data, error } = await db.from('players').select('national_id').in('national_id', chunk);
-      if (error) {
-        showToast(formatDbError(error, 'تعذّر فحص المكررات'), 'error');
+      const [sameRes, otherRes] = await Promise.all([
+        db.from(sameTable).select('national_id').in('national_id', chunk),
+        db.from(otherTable).select('national_id').in('national_id', chunk)
+      ]);
+      if (sameRes.error) {
+        showToast(formatDbError(sameRes.error, 'تعذّر فحص المكررات'), 'error');
         return;
       }
-      (data || []).forEach((row) => existingIds.add(row.national_id));
+      (sameRes.data || []).forEach((row) => existingSameIds.add(row.national_id));
+      (otherRes.data || []).forEach((row) => existingOtherIds.add(row.national_id));
     }
 
     let readyCount = 0;
     let dupCount = 0;
     let errCount = 0;
+    let crossCount = 0;
 
     parsed.forEach((r) => {
-      if (r.status === 'ready' && existingIds.has(r.payload.national_id)) {
+      if (r.status === 'ready' && existingSameIds.has(r.payload.national_id)) {
         r.status = 'duplicate';
-        r.note = 'مسجّل مسبقاً في النظام';
+        r.note = 'مسجّل مسبقاً في نفس المسار';
+      } else if (r.status === 'ready' && existingOtherIds.has(r.payload.national_id)) {
+        crossCount++;
+        const crossNote = `تنبيه: مسجّل أيضاً في ${otherLabel}`;
+        r.note = r.note ? `${r.note} | ${crossNote}` : crossNote;
       }
+
       if (r.status === 'ready') {
         readyCount++;
         state.importReadyRows.push(r.payload);
@@ -3251,7 +3857,7 @@
     });
 
     summaryBox.className = `alert ${readyCount > 0 ? 'alert-success' : 'alert-warning'}`;
-    summaryBox.textContent = `إجمالي الصفوف: ${parsed.length} • جاهز للاستيراد: ${readyCount} • مكرر (سيُتجاهل): ${dupCount} • أخطاء: ${errCount}`;
+    summaryBox.textContent = `إجمالي الصفوف: ${parsed.length} • جاهز للاستيراد: ${readyCount} • مكرر (سيُتجاهل): ${dupCount} • أخطاء: ${errCount}` + (crossCount > 0 ? ` • تنبيه تقاطع مع ${otherLabel}: ${crossCount}` : '');
     summaryBox.classList.remove('hidden');
 
     tbody.innerHTML = parsed.slice(0, 150).map((r) => {
@@ -3267,7 +3873,7 @@
           <td dir="ltr">${escapeHtml(r.payload.national_id)}</td>
           <td>${escapeHtml(r.payload.full_name)}</td>
           <td dir="ltr">${escapeHtml(r.payload.birth_date || '-')}</td>
-          <td>${escapeHtml(r.clubDisplay)}</td>
+          <td>${escapeHtml(r.entityDisplay)}</td>
           <td>${escapeHtml(r.note || '-')}</td>
         </tr>
       `;
@@ -3280,6 +3886,8 @@
 
   async function runCsvImport() {
     if (!isAdmin() || !state.importReadyRows.length) return;
+    const isAcad = state.importTrack === 'academies';
+    const targetTable = isAcad ? 'academy_players' : 'players';
     const btn = el('btn-import-confirm');
     btn.disabled = true;
     btn.textContent = 'جاري الاستيراد...';
@@ -3288,13 +3896,14 @@
       let inserted = 0;
       for (let i = 0; i < rows.length; i += 100) {
         const chunk = rows.slice(i, i + 100);
-        const { error } = await db.from('players').insert(chunk);
+        const { error } = await db.from(targetTable).insert(chunk);
         if (error) throw error;
         inserted += chunk.length;
       }
-      showToast(`تم استيراد ${inserted} لاعباً بنجاح`, 'success');
+      showToast(`تم استيراد ${inserted} ${isAcad ? 'لاعب أكاديمية' : 'لاعباً'} بنجاح`, 'success');
       closeModal('import-players-modal');
-      await loadPlayers();
+      if (isAcad) await loadAcademyPlayers();
+      else await loadPlayers();
       await loadStats();
     } catch (err) {
       showToast(formatDbError(err, 'فشل الاستيراد'), 'error');
@@ -3411,7 +4020,6 @@
         if (data.length < EXPORT_BATCH_SIZE) break;
         offset += EXPORT_BATCH_SIZE;
       }
-
       const byCategory = new Map();
       const byDivision = new Map();
       const byClub = new Map();
@@ -3530,7 +4138,6 @@
     const btn = el('prof-save-pass-btn');
     btn.disabled = true;
     try {
-      // التحقق من كلمة المرور الحالية عبر عميل مؤقت بدون التأثير على الجلسة الحالية
       const verifyClient = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {
         auth: {
           persistSession: false,
@@ -3607,9 +4214,18 @@
       if (el('app-system-title')) el('app-system-title').textContent = cfg.SYSTEM_NAME;
     }
 
+    initTheme();
+    if (el('btn-theme-toggle')) el('btn-theme-toggle').addEventListener('click', toggleTheme);
+
     populateMoreSheet();
     applyCachedBrandingOnBoot();
     refreshCategoriesDatalist();
+
+    // تهيئة أسهم الترتيب على الجداول
+    Object.keys(state.sort).forEach((tbl) => updateSortHeaders(tbl));
+    document.querySelectorAll('th.sortable-th').forEach((th) => {
+      th.addEventListener('click', () => toggleTableSort(th.dataset.sortTable, th.dataset.sortCol));
+    });
 
     // أزرار إظهار/إخفاء كلمة المرور ومؤشرات القوة
     document.querySelectorAll('[data-toggle-pw]').forEach((btn) => {
@@ -3809,9 +4425,22 @@
       });
     }
 
-    // أحداث الصفحة الرئيسية
+    // أحداث الصفحة الرئيسية وبطاقة البيانات الناقصة
     document.querySelectorAll('[data-home-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.homeTab));
+    });
+
+    document.querySelectorAll('[data-missing-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filterVal = btn.dataset.missingFilter;
+        if (el('player-search')) el('player-search').value = '';
+        if (el('player-club-filter')) el('player-club-filter').value = '';
+        if (el('player-division-filter')) el('player-division-filter').value = '';
+        if (el('player-category-filter')) el('player-category-filter').value = '';
+        if (el('player-missing-filter')) el('player-missing-filter').value = filterVal;
+        state.playersPage = 1;
+        switchTab('players');
+      });
     });
 
     document.querySelectorAll('[data-activity-track]').forEach((btn) => {
@@ -3861,7 +4490,9 @@
       el('more-sheet-scrim').addEventListener('click', () => setMoreSheetOpen(false));
     }
 
-    if (el('btn-import-players')) el('btn-import-players').addEventListener('click', openImportModal);
+    // استيراد CSV للأندية والأكاديميات
+    if (el('btn-import-players')) el('btn-import-players').addEventListener('click', () => openImportModal('clubs'));
+    if (el('btn-import-academy-players')) el('btn-import-academy-players').addEventListener('click', () => openImportModal('academies'));
     if (el('import-csv-file')) {
       el('import-csv-file').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
@@ -3875,12 +4506,12 @@
       });
     }
     if (el('btn-import-preview')) el('btn-import-preview').addEventListener('click', previewCsvImport);
-    if (el('btn-import-clear')) el('btn-import-clear').addEventListener('click', openImportModal);
+    if (el('btn-import-clear')) el('btn-import-clear').addEventListener('click', () => openImportModal(state.importTrack));
     if (el('btn-import-confirm')) el('btn-import-confirm').addEventListener('click', runCsvImport);
 
     if (el('btn-stats-refresh')) el('btn-stats-refresh').addEventListener('click', loadDetailedStats);
 
-    // طباعة بطاقات اللاعبين والكشوف
+    // طباعة بطاقات اللاعبين وإشعارات الحركة والكشوف
     if (el('btn-print-player-card')) {
       el('btn-print-player-card').addEventListener('click', () => {
         document.body.classList.add('printing-player-card');
@@ -3902,10 +4533,18 @@
         setTimeout(() => document.body.classList.remove('printing-academy-roster'), 500);
       });
     }
+    if (el('btn-print-movement-notice')) {
+      el('btn-print-movement-notice').addEventListener('click', () => {
+        document.body.classList.add('printing-movement-notice');
+        window.print();
+        setTimeout(() => document.body.classList.remove('printing-movement-notice'), 500);
+      });
+    }
     window.addEventListener('afterprint', () => {
       document.body.classList.remove('printing-player-card');
       document.body.classList.remove('printing-academy-player-card');
       document.body.classList.remove('printing-academy-roster');
+      document.body.classList.remove('printing-movement-notice');
     });
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -3916,11 +4555,32 @@
         if (e.target === modal) modal.classList.add('hidden');
       });
     });
+
+    // اختصارات لوحة المفاتيح: Escape للإغلاق و / للبحث السريع
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         document.querySelectorAll('.modal:not(.hidden)').forEach((m) => m.classList.add('hidden'));
         setMoreSheetOpen(false);
         closeProfileDropdown();
+        return;
+      }
+
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (e.target && e.target.tagName) || '';
+        const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+        const appVisible = el('app-screen') && !el('app-screen').classList.contains('hidden');
+        const hasOpenModal = Boolean(document.querySelector('.modal:not(.hidden)'));
+        if (isTyping || !appVisible || hasOpenModal) return;
+
+        const searchEl = el('topbar-search-input');
+        if (searchEl && searchEl.offsetParent !== null) {
+          e.preventDefault();
+          searchEl.focus();
+          searchEl.select();
+        } else if (el('home-search-input') && el('home-search-input').offsetParent !== null) {
+          e.preventDefault();
+          el('home-search-input').focus();
+        }
       }
     });
 
@@ -3941,6 +4601,12 @@
         loadPlayers();
       });
     }
+    if (el('player-missing-filter')) {
+      el('player-missing-filter').addEventListener('change', () => {
+        state.playersPage = 1;
+        loadPlayers();
+      });
+    }
     el('player-page-size').addEventListener('change', () => {
       state.playersPageSize = Number(el('player-page-size').value) || 25;
       state.playersPage = 1;
@@ -3955,6 +4621,7 @@
       el('player-club-filter').value = '';
       el('player-division-filter').value = '';
       if (el('player-category-filter')) el('player-category-filter').value = '';
+      if (el('player-missing-filter')) el('player-missing-filter').value = '';
       state.playersPage = 1;
       loadPlayers();
     });
@@ -3972,6 +4639,9 @@
     el('btn-export-players').addEventListener('click', exportAllPlayersCsv);
     el('player-form').addEventListener('submit', savePlayer);
     el('btn-check-duplicate').addEventListener('click', checkDuplicatePlayer);
+    if (el('btn-gen-player-code')) {
+      el('btn-gen-player-code').addEventListener('click', () => generateUniquePlayerCode('p-player-code', 'btn-gen-player-code'));
+    }
     el('p-national-id').addEventListener('blur', () => {
       if (el('p-national-id').value.trim()) checkDuplicatePlayer();
     });
@@ -4051,10 +4721,14 @@
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       const id = Number(btn.dataset.id);
-      if (btn.dataset.action === 'edit-movement') {
+      if (btn.dataset.action === 'print-movement-notice') {
+        openMovementNoticeModal('clubs', id);
+      } else if (btn.dataset.action === 'edit-movement') {
         const m = state.movementsRows.get(id);
         if (m) openMovementModal(m);
-      } else if (btn.dataset.action === 'delete-movement') deleteMovement(id);
+      } else if (btn.dataset.action === 'delete-movement') {
+        deleteMovement(id);
+      }
     });
 
     // أحداث الأندية
@@ -4116,7 +4790,7 @@
       });
     }
 
-    // أحداث لاعبي الأكاديميات
+    // أحداث لاعبي الأكاديميات + الترفيع للنادي
     const debouncedAcademyPlayerSearch = debounce(() => {
       state.academyPlayersPage = 1;
       loadAcademyPlayers();
@@ -4130,6 +4804,12 @@
     }
     if (el('academy-player-category-filter')) {
       el('academy-player-category-filter').addEventListener('change', () => {
+        state.academyPlayersPage = 1;
+        loadAcademyPlayers();
+      });
+    }
+    if (el('academy-player-missing-filter')) {
+      el('academy-player-missing-filter').addEventListener('change', () => {
         state.academyPlayersPage = 1;
         loadAcademyPlayers();
       });
@@ -4152,6 +4832,7 @@
         el('academy-player-search').value = '';
         el('academy-player-filter').value = '';
         el('academy-player-category-filter').value = '';
+        if (el('academy-player-missing-filter')) el('academy-player-missing-filter').value = '';
         state.academyPlayersPage = 1;
         loadAcademyPlayers();
       });
@@ -4173,6 +4854,15 @@
     if (el('btn-add-academy-player')) el('btn-add-academy-player').addEventListener('click', () => openAcademyPlayerModal());
     if (el('btn-export-academy-players')) el('btn-export-academy-players').addEventListener('click', exportAllAcademyPlayersCsv);
     if (el('academy-player-form')) el('academy-player-form').addEventListener('submit', saveAcademyPlayer);
+    if (el('btn-check-academy-duplicate')) el('btn-check-academy-duplicate').addEventListener('click', checkDuplicateAcademyPlayer);
+    if (el('btn-gen-academy-code')) {
+      el('btn-gen-academy-code').addEventListener('click', () => generateUniquePlayerCode('ap-player-code', 'btn-gen-academy-code'));
+    }
+    if (el('ap-national-id')) {
+      el('ap-national-id').addEventListener('blur', () => {
+        if (el('ap-national-id').value.trim()) checkDuplicateAcademyPlayer();
+      });
+    }
     if (el('ap-birth-date')) {
       el('ap-birth-date').addEventListener('change', applyAcademyBirthDateCategoryAutoFill);
       el('ap-birth-date').addEventListener('input', applyAcademyBirthDateCategoryAutoFill);
@@ -4183,12 +4873,32 @@
         if (!btn) return;
         const id = Number(btn.dataset.id);
         if (btn.dataset.action === 'view-academy-player') openAcademyPlayerDetailModal(id);
+        else if (btn.dataset.action === 'promote-academy-player') openPromoteModal(id);
         else if (btn.dataset.action === 'edit-academy-player') {
           const p = state.academyPlayersRows.get(id);
           if (p) openAcademyPlayerModal(p);
         } else if (btn.dataset.action === 'delete-academy-player') deleteAcademyPlayer(id);
       });
     }
+
+    if (el('btn-promote-from-detail')) {
+      el('btn-promote-from-detail').addEventListener('click', () => {
+        if (!state.currentDetailAcademyPlayerId) return;
+        closeModal('academy-player-detail-modal');
+        openPromoteModal(state.currentDetailAcademyPlayerId);
+      });
+    }
+    if (el('pr-club')) {
+      el('pr-club').addEventListener('change', () => {
+        const clubId = el('pr-club').value;
+        const club = clubId ? state.clubsById.get(Number(clubId)) : null;
+        if (el('pr-division')) el('pr-division').value = club && club.division ? club.division : '';
+      });
+    }
+    if (el('btn-gen-promote-code')) {
+      el('btn-gen-promote-code').addEventListener('click', () => generateUniquePlayerCode('pr-player-code', 'btn-gen-promote-code'));
+    }
+    if (el('promote-player-form')) el('promote-player-form').addEventListener('submit', submitPromotePlayer);
 
     // أحداث حركات الأكاديميات
     const debouncedAcademyMovSearch = debounce(() => {
@@ -4262,10 +4972,14 @@
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
         const id = Number(btn.dataset.id);
-        if (btn.dataset.action === 'edit-academy-movement') {
+        if (btn.dataset.action === 'print-academy-notice') {
+          openMovementNoticeModal('academies', id);
+        } else if (btn.dataset.action === 'edit-academy-movement') {
           const m = state.academyMovementsRows.get(id);
           if (m) openAcademyMovementModal(m);
-        } else if (btn.dataset.action === 'delete-academy-movement') deleteAcademyMovement(id);
+        } else if (btn.dataset.action === 'delete-academy-movement') {
+          deleteAcademyMovement(id);
+        }
       });
     }
 

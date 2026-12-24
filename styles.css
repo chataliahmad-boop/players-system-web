@@ -2749,4 +2749,416 @@ textarea[readonly]:focus {
     padding: 5px 6px;
     font-size: 0.78rem;
   }
+
+}
+
+/* =========================================================
+   المرحلة الثانية: الوضع الداكن + التوليد + البيانات الناقصة
+   + الترتيب + اختصار البحث + طباعة إشعار الحركة
+   ========================================================= */
+
+/* شارة اختصار البحث السريع */
+.topbar-search input {
+  padding-left: 38px;
+}
+
+.search-kbd {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* حقل مع زر مدمج (مثل توليد كود اللاعب) */
+.input-with-btn {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.input-with-btn input {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-with-btn .btn {
+  flex-shrink: 0;
+}
+
+/* بطاقة تدقيق البيانات الناقصة في الرئيسية */
+.missing-data-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--warning-bg);
+  border: 1px solid #fcd34d;
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+
+.missing-data-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+}
+
+.missing-data-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(180, 83, 9, 0.14);
+  color: var(--warning);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.missing-data-info strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.missing-data-info .muted {
+  font-size: 0.82rem;
+}
+
+.missing-data-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip-filter-btn {
+  border: 1px solid #f59e0b;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.chip-filter-btn:hover {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #ffffff;
+}
+
+/* شبكة فلاتر اللاعبين بشكل مريح بعد إضافة فلتر البيانات الناقصة */
+#tab-players .filters-grid,
+#tab-academy-players .filters-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#player-search,
+#academy-player-search {
+  grid-column: span 2;
+}
+
+#tab-players .filter-buttons,
+#tab-academy-players .filter-buttons {
+  justify-content: flex-end;
+}
+
+/* زر الترفيع الناعم */
+.btn-promote {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: #9ed4be;
+}
+
+.btn-promote:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+/* ترتيب أعمدة الجداول */
+th.sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+th.sortable-th:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+th.sortable-th::after {
+  content: ' ↕';
+  font-size: 0.72rem;
+  opacity: 0.45;
+  margin-right: 2px;
+}
+
+th.sortable-th.sort-asc::after {
+  content: ' ↑';
+  opacity: 1;
+  color: var(--primary);
+}
+
+th.sortable-th.sort-desc::after {
+  content: ' ↓';
+  opacity: 1;
+  color: var(--primary);
+}
+
+/* نص إشعار الحركة الرسمي */
+.notice-intro {
+  margin: 0 0 14px;
+  font-size: 0.96rem;
+  line-height: 1.85;
+  text-align: justify;
+  color: var(--text);
+}
+
+/* الوضع الداكن اليدوي */
+:root[data-theme="dark"] {
+  --bg: #0c1410;
+  --surface: #141f19;
+  --surface-alt: #1a2720;
+  --border: #28382f;
+  --text: #e6efe9;
+  --muted: #9eb3a7;
+  --primary: #2f9e73;
+  --primary-hover: #258760;
+  --primary-soft: #173629;
+  --secondary: #335c8f;
+  --secondary-hover: #274870;
+  --danger: #f87171;
+  --danger-bg: #3b1818;
+  --warning: #f5b942;
+  --warning-bg: #33270f;
+  --success: #4ade80;
+  --success-bg: #143222;
+  --info-bg: #16263d;
+  --info: #7bb3ff;
+  --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 20px 54px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-theme="dark"] .auth-screen {
+  background: linear-gradient(135deg, #05110c 0%, #0b2c20 55%, #0d2219 100%);
+}
+
+:root[data-theme="dark"] .auth-side,
+:root[data-theme="dark"] .sidebar {
+  background: linear-gradient(180deg, #0b2e21 0%, #071e16 100%);
+}
+
+:root[data-theme="dark"] .sidebar .tab-btn.active {
+  background: #e6efe9;
+  color: #0b2e21;
+}
+
+:root[data-theme="dark"] .topbar {
+  background: rgba(20, 31, 25, 0.94);
+}
+
+:root[data-theme="dark"] .bottom-nav {
+  background: rgba(20, 31, 25, 0.97);
+}
+
+:root[data-theme="dark"] input[type="text"],
+:root[data-theme="dark"] input[type="email"],
+:root[data-theme="dark"] input[type="password"],
+:root[data-theme="dark"] input[type="search"],
+:root[data-theme="dark"] input[type="date"],
+:root[data-theme="dark"] input[type="number"],
+:root[data-theme="dark"] input[type="file"],
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background: #101914;
+  color: var(--text);
+  border-color: var(--border);
+  color-scheme: dark;
+}
+
+:root[data-theme="dark"] input[readonly],
+:root[data-theme="dark"] textarea[readonly] {
+  background: #1a241f !important;
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .btn-outline,
+:root[data-theme="dark"] .btn-danger-outline,
+:root[data-theme="dark"] .notif-item,
+:root[data-theme="dark"] .lookup-item,
+:root[data-theme="dark"] .track-metrics > div {
+  background: #16221b;
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .btn-danger-outline {
+  color: var(--danger);
+  border-color: #6b2929;
+}
+
+:root[data-theme="dark"] .track-card-academy {
+  background: #13281f;
+  border-color: #26513e;
+}
+
+:root[data-theme="dark"] .data-table tbody tr:hover {
+  background: #1d2b23;
+}
+
+:root[data-theme="dark"] .badge-neutral {
+  background: #243129;
+  color: #b7c8be;
+}
+
+:root[data-theme="dark"] .stat-bar-track {
+  background: #25342b;
+}
+
+:root[data-theme="dark"] .notif-badge {
+  border-color: var(--surface);
+}
+
+:root[data-theme="dark"] .missing-data-card {
+  border-color: #6e5316;
+}
+
+:root[data-theme="dark"] .chip-filter-btn {
+  border-color: #8c6a1e;
+}
+
+:root[data-theme="dark"] .btn-promote {
+  border-color: #27664c;
+}
+
+:root[data-theme="dark"] .alert-danger {
+  border-color: #6b2929;
+}
+
+:root[data-theme="dark"] .alert-warning {
+  border-color: #6e5316;
+}
+
+:root[data-theme="dark"] .alert-success {
+  border-color: #1f5c3a;
+}
+
+:root[data-theme="dark"] .selected-chip {
+  border-color: #1f5c3a;
+}
+
+:root[data-theme="dark"] .topbar-brand .brand-badge {
+  color: #7fd6ae;
+}
+
+@media (max-width: 1180px) {
+  #tab-players .filters-grid,
+  #tab-academy-players .filters-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  #tab-players .filters-grid,
+  #tab-academy-players .filters-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #player-search,
+  #academy-player-search {
+    grid-column: span 1;
+  }
+
+  .missing-data-chips {
+    width: 100%;
+  }
+
+  .chip-filter-btn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}
+
+/* الحفاظ على بياض الورقة الرسمية دائماً عند الطباعة وتصدير PDF حتى لو كان الوضع الداكن مفعّلاً */
+@media print {
+  :root[data-theme="dark"] {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #cbd5e1;
+    --text: #14211b;
+    --muted: #475569;
+  }
+
+  body,
+  .data-table,
+  .detail-item,
+  .roster-print-area,
+  .notice-intro {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  th.sortable-th::after {
+    content: none !important;
+  }
+
+  /* طباعة إشعار الحركة الرسمي بنفس تنسيق بطاقة اللاعب */
+  body.printing-movement-notice #app-screen {
+    display: none !important;
+  }
+
+  body.printing-movement-notice #movement-notice-modal {
+    display: block !important;
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-movement-notice #movement-notice-modal .modal-dialog {
+    max-width: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    padding-top: 0 !important;
+  }
+
+  body.printing-movement-notice #movement-notice-modal .modal-header {
+    border-bottom: none;
+    justify-content: center;
+    text-align: center;
+    padding: 8px 0 14px;
+  }
+
+  body.printing-movement-notice #movement-notice-modal .modal-header h3 {
+    font-size: 1.25rem;
+    color: #0f172a;
+  }
+
+  body.printing-movement-notice #movement-notice-modal .modal-body {
+    padding: 0;
+  }
+
+  body.printing-movement-notice #movement-notice-modal .detail-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
 }

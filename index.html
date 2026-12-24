@@ -8,6 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    try {
+      if (localStorage.getItem('pfa_theme_v1') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -33,6 +40,9 @@
       <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></g></symbol>
       <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></g></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></g></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><path d="M12 9v5M12 17h.01"/></g></symbol>
     </defs>
   </svg>
 
@@ -288,9 +298,15 @@
           <div class="topbar-search">
             <svg class="ic ic-sm"><use href="#i-search"/></svg>
             <input id="topbar-search-input" type="search" placeholder="بحث سريع في اللاعبين (اضغط Enter)..." aria-label="بحث سريع في اللاعبين" />
+            <kbd class="search-kbd" aria-hidden="true">/</kbd>
           </div>
 
           <div class="topbar-user">
+            <!-- زر تبديل الوضع الداكن / الفاتح -->
+            <button id="btn-theme-toggle" type="button" class="notif-btn" aria-label="تبديل المظهر الداكن أو الفاتح" title="تبديل الوضع الداكن / الفاتح">
+              <svg id="theme-toggle-icon" class="ic"><use href="#i-moon"/></svg>
+            </button>
+
             <!-- إشعارات مدير النظام -->
             <div class="notif-wrap admin-only hidden">
               <button id="btn-admin-notif" type="button" class="notif-btn" aria-label="إشعارات المدير" title="الطلبات والإشعارات الجديدة">
@@ -366,7 +382,7 @@
               </div>
             </div>
 
-            <!-- ملخص الأرقام السريعة (مرة واحدة فقط هنا) -->
+            <!-- ملخص الأرقام السريعة -->
             <section class="stats-grid">
               <div class="stat-card stat-card-players">
                 <div class="stat-icon" aria-hidden="true"><svg class="ic ic-lg"><use href="#i-users"/></svg></div>
@@ -397,6 +413,23 @@
                 </div>
               </div>
             </section>
+
+            <!-- بطاقة تدقيق البيانات الناقصة (للمحرّر والمدير فقط) -->
+            <div id="home-missing-data-card" class="missing-data-card editor-only hidden">
+              <div class="missing-data-info">
+                <div class="missing-data-icon" aria-hidden="true"><svg class="ic"><use href="#i-alert"/></svg></div>
+                <div>
+                  <strong>تدقيق جودة البيانات (لاعبو الأندية)</strong>
+                  <span id="home-missing-summary" class="muted">جاري الفحص...</span>
+                </div>
+              </div>
+              <div class="missing-data-chips">
+                <button type="button" class="chip-filter-btn" data-missing-filter="birth_date">بدون ميلاد: <strong id="miss-birth-count">0</strong></button>
+                <button type="button" class="chip-filter-btn" data-missing-filter="registered_category">بدون فئة: <strong id="miss-cat-count">0</strong></button>
+                <button type="button" class="chip-filter-btn" data-missing-filter="player_code">بدون كود: <strong id="miss-code-count">0</strong></button>
+                <button type="button" class="chip-filter-btn" data-missing-filter="current_club_id">بدون نادٍ: <strong id="miss-club-count">0</strong></button>
+              </div>
+            </div>
 
             <!-- المساران -->
             <div class="home-tracks-grid">
@@ -483,6 +516,14 @@
               <select id="player-category-filter" title="تصفية حسب الفئة">
                 <option value="">كل الفئات</option>
               </select>
+              <select id="player-missing-filter" class="editor-only" title="تصفية البيانات الناقصة">
+                <option value="">كل السجلات (جودة البيانات)</option>
+                <option value="any">أي بيان ناقص</option>
+                <option value="birth_date">بدون تاريخ ميلاد</option>
+                <option value="registered_category">بدون فئة</option>
+                <option value="player_code">بدون كود لاعب</option>
+                <option value="current_club_id">بدون نادٍ (حر)</option>
+              </select>
               <select id="player-page-size" title="عدد السجلات في الصفحة">
                 <option value="25">25 / صفحة</option>
                 <option value="50">50 / صفحة</option>
@@ -499,13 +540,13 @@
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>الكود</th>
-                    <th>الاسم الكامل</th>
-                    <th>رقم الهوية</th>
-                    <th>تاريخ الميلاد</th>
-                    <th>الفئة</th>
-                    <th>الدرجة</th>
-                    <th>النادي الحالي</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="player_code">الكود</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="full_name">الاسم الكامل</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="national_id">رقم الهوية</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="birth_date">تاريخ الميلاد</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="registered_category">الفئة</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="division">الدرجة</th>
+                    <th class="sortable-th" data-sort-table="players" data-sort-col="current_club_id">النادي الحالي</th>
                     <th>النادي السابق</th>
                     <th class="col-actions editor-only">إجراءات</th>
                   </tr>
@@ -561,13 +602,13 @@
               <table class="data-table mobile-cards">
                 <thead>
                   <tr>
-                    <th>التاريخ</th>
-                    <th>اللاعب</th>
+                    <th class="sortable-th sort-desc" data-sort-table="movements" data-sort-col="movement_date">التاريخ</th>
+                    <th class="sortable-th" data-sort-table="movements" data-sort-col="player_name">اللاعب</th>
                     <th>رقم الهوية</th>
-                    <th>نوع الحركة</th>
+                    <th class="sortable-th" data-sort-table="movements" data-sort-col="movement_type">نوع الحركة</th>
                     <th>من نادٍ</th>
                     <th>إلى نادٍ</th>
-                    <th>الحالة</th>
+                    <th class="sortable-th" data-sort-table="movements" data-sort-col="status">الحالة</th>
                     <th>ملاحظات</th>
                     <th class="col-actions editor-only">إجراءات</th>
                   </tr>
@@ -774,6 +815,7 @@
               </div>
               <div class="actions-group">
                 <button id="btn-add-academy-player" type="button" class="btn btn-primary editor-only">+ إضافة لاعب أكاديمية</button>
+                <button id="btn-import-academy-players" type="button" class="btn btn-outline admin-only">استيراد CSV</button>
                 <button id="btn-export-academy-players" type="button" class="btn btn-outline editor-only">تصدير الكل CSV</button>
               </div>
             </div>
@@ -786,6 +828,14 @@
               </select>
               <select id="academy-player-category-filter" title="تصفية حسب الفئة العمرية">
                 <option value="">كل الفئات</option>
+              </select>
+              <select id="academy-player-missing-filter" class="editor-only" title="تصفية البيانات الناقصة">
+                <option value="">كل السجلات (جودة البيانات)</option>
+                <option value="any">أي بيان ناقص</option>
+                <option value="birth_date">بدون تاريخ ميلاد</option>
+                <option value="registered_category">بدون فئة</option>
+                <option value="player_code">بدون كود لاعب</option>
+                <option value="current_academy_id">بدون أكاديمية</option>
               </select>
               <select id="academy-player-page-size" title="عدد السجلات في الصفحة">
                 <option value="25">25 / صفحة</option>
@@ -803,12 +853,12 @@
                 <thead>
                   <tr>
                     <th>#</th>
-                    <th>الكود</th>
-                    <th>الاسم الكامل</th>
-                    <th>رقم الهوية</th>
-                    <th>تاريخ الميلاد</th>
-                    <th>الفئة</th>
-                    <th>الأكاديمية الحالية</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="player_code">الكود</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="full_name">الاسم الكامل</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="national_id">رقم الهوية</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="birth_date">تاريخ الميلاد</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="registered_category">الفئة</th>
+                    <th class="sortable-th" data-sort-table="academy-players" data-sort-col="current_academy_id">الأكاديمية الحالية</th>
                     <th>الأكاديمية السابقة</th>
                     <th class="col-actions editor-only">إجراءات</th>
                   </tr>
@@ -863,13 +913,13 @@
               <table class="data-table mobile-cards">
                 <thead>
                   <tr>
-                    <th>التاريخ</th>
-                    <th>اللاعب</th>
+                    <th class="sortable-th sort-desc" data-sort-table="academy-movements" data-sort-col="movement_date">التاريخ</th>
+                    <th class="sortable-th" data-sort-table="academy-movements" data-sort-col="player_name">اللاعب</th>
                     <th>رقم الهوية</th>
-                    <th>نوع الحركة</th>
+                    <th class="sortable-th" data-sort-table="academy-movements" data-sort-col="movement_type">نوع الحركة</th>
                     <th>من أكاديمية</th>
                     <th>إلى أكاديمية</th>
-                    <th>الحالة</th>
+                    <th class="sortable-th" data-sort-table="academy-movements" data-sort-col="status">الحالة</th>
                     <th>ملاحظات</th>
                     <th class="col-actions editor-only">إجراءات</th>
                   </tr>
@@ -1347,7 +1397,10 @@
           </div>
           <div class="field">
             <label for="p-player-code">كود اللاعب (اختياري، فريد)</label>
-            <input id="p-player-code" type="text" dir="ltr" />
+            <div class="input-with-btn">
+              <input id="p-player-code" type="text" dir="ltr" placeholder="مثال: PFA-2026-0001" />
+              <button id="btn-gen-player-code" type="button" class="btn btn-outline btn-sm" title="توليد كود لاعب فريد تلقائياً">توليد</button>
+            </div>
           </div>
           <div class="field field-span-2">
             <label for="p-full-name">الاسم الكامل <span class="req">*</span></label>
@@ -1382,7 +1435,7 @@
         </div>
 
         <div class="duplicate-tools">
-          <button id="btn-check-duplicate" type="button" class="btn btn-outline btn-sm">فحص تكرار الهوية وتشابه الاسم</button>
+          <button id="btn-check-duplicate" type="button" class="btn btn-outline btn-sm">فحص التكرار (أندية + أكاديميات)</button>
         </div>
         <div id="duplicate-alert" class="alert hidden"></div>
 
@@ -1538,6 +1591,56 @@
     </div>
   </div>
 
+  <!-- نافذة طباعة إشعار حركة رسمي (الترويسة والتذييل الأصليان) -->
+  <div id="movement-notice-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mn-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="official-letterhead print-only">
+        <div class="lh-ar">
+          <strong>الاتحاد الفلسطيني لكرة القدم</strong>
+          <span>غزة - فلسطين</span>
+          <span>دائرة شؤون اللاعبين</span>
+        </div>
+        <div class="lh-logo">
+          <img class="letterhead-logo-img hidden" src="" alt="شعار الاتحاد" />
+        </div>
+        <div class="lh-en" dir="ltr">
+          <strong>Palestine Football Association</strong>
+          <span>Gaza - Palestine</span>
+          <span>Players' Affairs Department</span>
+        </div>
+      </div>
+
+      <div class="print-doc-meta print-only">
+        <span>تاريخ الإصدار: <strong id="mn-print-date" dir="ltr">-</strong></span>
+        <span>نوع الوثيقة: <strong id="mn-doc-type">إشعار حركة رسمي</strong></span>
+      </div>
+
+      <div class="modal-header">
+        <h3 id="mn-modal-title">إشعار حركة لاعب</h3>
+        <button type="button" class="icon-btn no-print" data-close-modal="movement-notice-modal" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="mn-body-text" class="notice-intro"></p>
+        <div id="mn-info-grid" class="detail-grid"></div>
+
+        <div class="print-only print-signatures" style="margin-top:36px;">
+          <div><span class="sig-right-text">توقيع أمين السر</span>: _______________________</div>
+          <div><span class="sig-left-text">الاعتماد والختم</span>: _______________________</div>
+        </div>
+
+        <div class="official-print-footer print-only">
+          <span>الاتحاد الفلسطيني لكرة القدم | Palestine Football Association</span>
+          <span dir="ltr">contact@pfa.ps • www.pfa.ps • +970 2 2348491 • +970 2 2348690</span>
+          <span>غزة - فلسطين | مقابل مستشفى الشفاء - عمارة البورنو</span>
+        </div>
+      </div>
+      <div class="modal-footer no-print">
+        <button id="btn-print-movement-notice" type="button" class="btn btn-primary">طباعة الإشعار الرسمي</button>
+        <button type="button" class="btn btn-outline" data-close-modal="movement-notice-modal">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
   <!-- نافذة إضافة / تعديل نادٍ -->
   <div id="club-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="club-modal-title">
     <div class="modal-dialog">
@@ -1622,7 +1725,10 @@
           </div>
           <div class="field">
             <label for="ap-player-code">كود اللاعب (اختياري، فريد)</label>
-            <input id="ap-player-code" type="text" dir="ltr" />
+            <div class="input-with-btn">
+              <input id="ap-player-code" type="text" dir="ltr" placeholder="مثال: PFA-2026-0001" />
+              <button id="btn-gen-academy-code" type="button" class="btn btn-outline btn-sm" title="توليد كود لاعب فريد تلقائياً">توليد</button>
+            </div>
           </div>
           <div class="field field-span-2">
             <label for="ap-full-name">الاسم الكامل <span class="req">*</span></label>
@@ -1651,9 +1757,75 @@
           </div>
         </div>
 
+        <div class="duplicate-tools">
+          <button id="btn-check-academy-duplicate" type="button" class="btn btn-outline btn-sm">فحص التكرار (أكاديميات + أندية)</button>
+        </div>
+        <div id="academy-duplicate-alert" class="alert hidden"></div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="academy-player-modal">إلغاء</button>
           <button id="academy-player-save-btn" type="submit" class="btn btn-primary">حفظ اللاعب</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة ترفيع لاعب من أكاديمية إلى نادٍ -->
+  <div id="promote-player-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promote-modal-title">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 id="promote-modal-title">ترفيع لاعب من أكاديمية إلى نادٍ</h3>
+        <button type="button" class="icon-btn" data-close-modal="promote-player-modal" aria-label="إغلاق">×</button>
+      </div>
+      <form id="promote-player-form" class="modal-body">
+        <input type="hidden" id="pr-academy-player-id" />
+        <div id="pr-player-summary" class="alert alert-success" style="margin-top:0; margin-bottom:14px;"></div>
+        <div id="pr-duplicate-alert" class="alert alert-danger hidden" style="margin-top:0; margin-bottom:14px;"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="pr-club">النادي الجديد <span class="req">*</span></label>
+            <select id="pr-club" required></select>
+          </div>
+          <div class="field">
+            <label for="pr-division">الدرجة</label>
+            <input id="pr-division" type="text" list="divisions-datalist" placeholder="تُعبّأ تلقائياً من النادي" />
+          </div>
+          <div class="field">
+            <label for="pr-category">فئة النادي</label>
+            <input id="pr-category" type="text" list="categories-datalist" placeholder="تُعبّأ تلقائياً حسب تاريخ الميلاد" />
+            <small id="pr-category-hint" class="muted" style="display:block; margin-top:4px; font-size:12px;"></small>
+          </div>
+          <div class="field">
+            <label for="pr-date">تاريخ الترفيع / التسجيل <span class="req">*</span></label>
+            <input id="pr-date" type="date" required dir="ltr" />
+          </div>
+          <div class="field field-span-2">
+            <label for="pr-player-code">كود اللاعب في مسار الأندية</label>
+            <div class="input-with-btn">
+              <input id="pr-player-code" type="text" dir="ltr" placeholder="مثال: PFA-2026-0001" />
+              <button id="btn-gen-promote-code" type="button" class="btn btn-outline btn-sm">توليد</button>
+            </div>
+          </div>
+          <div class="field field-span-2">
+            <label class="checkbox-label">
+              <input id="pr-record-club-mov" type="checkbox" checked />
+              <span>تسجيل حركة «تسجيل جديد» معتمدة في سجل حركات الأندية</span>
+            </label>
+            <label class="checkbox-label" style="margin-top:6px;">
+              <input id="pr-release-academy" type="checkbox" checked />
+              <span>تحرير اللاعب من الأكاديمية الحالية وتسجيل حركة «تحرير» معتمدة في سجل الأكاديميات</span>
+            </label>
+          </div>
+          <div class="field field-span-2">
+            <label for="pr-notes">ملاحظات</label>
+            <textarea id="pr-notes" rows="2"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="promote-player-modal">إلغاء</button>
+          <button id="pr-save-btn" type="submit" class="btn btn-primary">تأكيد الترفيع إلى النادي</button>
         </div>
       </form>
     </div>
@@ -1721,6 +1893,7 @@
         </div>
       </div>
       <div class="modal-footer no-print">
+        <button id="btn-promote-from-detail" type="button" class="btn btn-promote editor-only">ترفيع إلى نادٍ</button>
         <button id="btn-print-academy-player-card" type="button" class="btn btn-primary">طباعة البطاقة</button>
         <button type="button" class="btn btn-outline" data-close-modal="academy-player-detail-modal">إغلاق</button>
       </div>
@@ -1871,7 +2044,7 @@
     </div>
   </div>
 
-  <!-- نافذة الملف الشخصي والأمان (البريد والدور للقراءة فقط + كلمة المرور القديمة + خروج من كل الأجهزة) -->
+  <!-- نافذة الملف الشخصي والأمان -->
   <div id="profile-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
     <div class="modal-dialog">
       <div class="modal-header">
@@ -1957,7 +2130,7 @@
     </div>
   </div>
 
-  <!-- نافذة استيراد لاعبين من CSV (للمدير فقط) -->
+  <!-- نافذة استيراد لاعبين من CSV (مشتركة للأندية والأكاديميات — للمدير فقط) -->
   <div id="import-players-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
@@ -1973,7 +2146,7 @@
           <div class="field">
             <label for="import-csv-text">أو الصق بيانات CSV مباشرةً (بفاصلة <code>;</code> أو <code>,</code>)</label>
             <textarea id="import-csv-text" rows="5" dir="ltr" placeholder="national_id;full_name;birth_date;current_club;previous_club;division;registered_category"></textarea>
-            <small class="muted">يدعم التواريخ بصيغة <code>DD/MM/YYYY</code> أو <code>YYYY-MM-DD</code>، ويتجاهل المكررات تلقائياً حسب رقم الهوية.</small>
+            <small id="import-format-hint" class="muted">يدعم التواريخ بصيغة <code>DD/MM/YYYY</code> أو <code>YYYY-MM-DD</code>، ويتجاهل المكررات تلقائياً حسب رقم الهوية وينبّه عند وجود الهوية في المسار الآخر.</small>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="btn-import-preview" type="button" class="btn btn-secondary">فحص ومعاينة البيانات</button>
@@ -1988,7 +2161,7 @@
                   <th>رقم الهوية</th>
                   <th>الاسم الكامل</th>
                   <th>تاريخ الميلاد</th>
-                  <th>النادي</th>
+                  <th id="import-entity-col-header">النادي</th>
                   <th>ملاحظة</th>
                 </tr>
               </thead>
