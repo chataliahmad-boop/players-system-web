@@ -437,6 +437,10 @@
   }
 
   function downloadCsv(filename, headers, rows) {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     const lines = [headers.map(csvCell).join(',')];
     for (const row of rows) {
       lines.push(row.map(csvCell).join(','));
@@ -680,6 +684,17 @@
     });
     document.querySelectorAll('.admin-only').forEach((node) => {
       node.classList.toggle('hidden', !isAdmin());
+    });
+    [
+      'btn-export-players',
+      'btn-export-movements',
+      'btn-export-roster',
+      'btn-export-academy-players',
+      'btn-export-academy-movements',
+      'btn-export-academy-roster'
+    ].forEach((id) => {
+      const btn = el(id);
+      if (btn) btn.classList.toggle('hidden', !canEdit());
     });
     el('tab-btn-audit').classList.toggle('hidden', !isAdmin());
     const settingsBtn = el('tab-btn-settings');
@@ -1583,6 +1598,10 @@
   }
 
   async function exportAllAcademyPlayersCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     showToast('جاري تجهيز تصدير لاعبي الأكاديميات...', 'info');
     try {
       const all = [];
@@ -1871,6 +1890,10 @@
   }
 
   async function exportAllAcademyMovementsCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     showToast('جاري تجهيز تصدير حركات الأكاديميات...', 'info');
     try {
       const all = [];
@@ -2034,6 +2057,10 @@
   }
 
   function exportAcademyRosterCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     if (!state.academyRosterRows.length) return;
     const includeName = state.academyRosterIncludeName;
     const headers = includeName
@@ -2299,6 +2326,10 @@
   }
 
   async function exportAllPlayersCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     showToast('جاري تجهيز ملف التصدير...', 'info');
     try {
       const all = [];
@@ -2646,6 +2677,10 @@
   }
 
   async function exportAllMovementsCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     showToast('جاري تجهيز تصدير الحركات...', 'info');
     try {
       const all = [];
@@ -2854,6 +2889,10 @@
   }
 
   function exportRosterCsv() {
+    if (!canEdit()) {
+      showToast('ليست لديك صلاحية لتصدير ملفات CSV', 'error');
+      return;
+    }
     if (!state.rosterRows.length) return;
     const includeClub = state.rosterIncludeClub;
     const headers = includeClub
