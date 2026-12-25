@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>نظام شؤون اللاعبين</title>
   <link id="site-favicon" rel="icon" href="./favicon.ico" />
+  <!-- إعدادات PWA -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0e5b40" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="شؤون اللاعبين" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -2177,10 +2185,34 @@
     </div>
   </div>
 
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="./config.js"></script>
   <script src="./app.js"></script>
   <script src="./admin.js"></script>
+  <!-- تسجيل Service Worker وتحديث لون الشريط مع الوضع الداكن -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('SW registration failed:', err);
+        });
+      });
+    }
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      const syncThemeColor = () => {
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        themeMeta.setAttribute('content', isDark ? '#0b2e21' : '#0e5b40');
+      };
+      syncThemeColor();
+      new MutationObserver(syncThemeColor).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+      });
+    }
+  </script>
 </body>
 </html>

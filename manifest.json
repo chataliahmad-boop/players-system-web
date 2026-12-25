@@ -1,0 +1,27 @@
+{
+  "name": "نظام شؤون اللاعبين",
+  "short_name": "شؤون اللاعبين",
+  "description": "نظام إدارة شؤون اللاعبين والأندية والأكاديميات",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#eef2ef",
+  "theme_color": "#0e5b40",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
